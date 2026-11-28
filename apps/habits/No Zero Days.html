@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>No Zero Days</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--tx:#1d1d1b;--mut:#6b6a64;--bd:#e3e1d9;--z:#ece9e0;--p:#f2c14e;--m:#5cb85c;--i:#3b82c4;--g:#8b5cf6;--ac:#1d1d1b;--acx:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141413;--card:#1f1f1d;--tx:#f1efe8;--mut:#a09e94;--bd:#33322e;--z:#2b2a27;--ac:#f1efe8;--acx:#141413}}
+:root[data-theme="dark"]{--bg:#141413;--card:#1f1f1d;--tx:#f1efe8;--mut:#a09e94;--bd:#33322e;--z:#2b2a27;--ac:#f1efe8;--acx:#141413}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;padding:16px;max-width:520px;margin:0 auto}
+h1{font-size:22px;margin:4px 0 2px}
+.sub{color:var(--mut);font-size:14px;margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:14px;margin-bottom:14px}
+.row{display:flex;gap:8px;align-items:center}
+.sp{justify-content:space-between}
+.name{font-weight:650;font-size:18px}
+.chain{font-size:13px;color:var(--mut)}
+.bar{height:10px;border-radius:6px;background:var(--z);margin:10px 0 4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--p);transition:width .2s}
+.lv{font-size:13px;color:var(--mut)}
+input{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:10px;width:100%;min-width:0}
+button{font:inherit;border:0;border-radius:10px;padding:10px 14px;background:var(--ac);color:var(--acx);font-weight:600;cursor:pointer}
+button.s{background:var(--z);color:var(--tx)}
+button.t{background:none;color:var(--mut);padding:6px 8px;font-weight:500;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:12px}
+.d{aspect-ratio:1;border-radius:8px;background:var(--z);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:13px;font-weight:650;color:#111;padding:0;border:2px solid transparent}
+.d small{font-size:9px;font-weight:500;opacity:.7}
+.d.p{background:var(--p)}.d.m{background:var(--m)}.d.i{background:var(--i);color:#fff}.d.g{background:var(--g);color:#fff}
+.d.z{color:var(--mut)}.d.sel{border-color:var(--tx)}.d.today{outline:2px dashed var(--mut);outline-offset:1px}
+.edit{margin-top:10px;padding:10px;border:1px solid var(--bd);border-radius:12px}
+label{font-size:12px;color:var(--mut);display:block;margin-bottom:3px}
+.f{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
+.msg{font-size:13px;color:var(--mut);margin-top:8px;min-height:18px}
+.leg{display:flex;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--mut);margin:0 0 14px}
+.leg b{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+</style>
+</head>
+<body>
+<h1>No Zero Days</h1>
+<p class="sub">Extra reps today can patch any earlier day.</p>
+<div class="leg"><span><b style="background:var(--z)"></b>zero</span><span><b style="background:var(--p)"></b>partial</span><span><b style="background:var(--m)"></b>bare min</span><span><b style="background:var(--i)"></b>ideal</span><span><b style="background:var(--g)"></b>goal</span></div>
+<div id="list"></div>
+<div class="card" id="add">
+  <div class="name" style="margin-bottom:8px">New habit</div>
+  <input id="n" placeholder="Habit name (e.g. Pushups)">
+  <div class="f">
+    <div><label>Bare min</label><input id="a" type="number" inputmode="numeric" min="1"></div>
+    <div><label>Ideal</label><input id="b" type="number" inputmode="numeric" min="1"></div>
+    <div><label>Goal</label><input id="c" type="number" inputmode="numeric" min="1"></div>
+  </div>
+  <label>Start date (go back to patch old gaps)</label>
+  <input id="s" type="date" style="margin-bottom:10px">
+  <button onclick="addHabit()" style="width:100%">Add habit</button>
+  <div class="msg" id="am"></div>
+</div>
+<script>
+var KEY="nzd-habits-v1",H=[],UI={};
+function load(){try{var r=localStorage.getItem(KEY);H=r?JSON.parse(r):[]}catch(e){H=[]}H.forEach(function(h){h.done=h.done||{}})}
+function snap(h){return JSON.stringify({p:h.pts,d:h.done})}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(H))}catch(e){}}
+function ds(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function pd(s){var p=s.split("-");return new Date(+p[0],+p[1]-1,+p[2])}
+function today(){return ds(new Date())}
+function days(h){var o=[],d=pd(h.start),e=pd(today());while(d<=e){o.push(ds(d));d.setDate(d.getDate()+1)}return o}
+function cls(h,n){return n>=h.goal?"g":n>=h.ideal?"i":n>=h.min?"m":n>0?"p":"z"}
+function chain(h){var t=today(),ds_=days(h).reverse(),c=0,i=0;if(!(h.pts[t]>0))i=1;for(;i<ds_.length;i++){if(h.pts[ds_[i]]>0)c++;else break}return c+(h.pts[t]>0?1:0)>0&&h.pts[t]>0?c:c}
+function cascade(h,n,end){end=end||today();var D=days(h).filter(function(d){return d<=end}),moved=0;h.pts[end]=h.pts[end]||0;
+  for(var k=0;k<n;k++){var best=null,bv=1e9;
+    if(!(h.pts[end]>0))best=end;
+    else{for(var i=0;i<D.length;i++){var v=h.pts[D[i]]||0;if(v<h.min&&v<bv){bv=v;best=D[i]}}
+    if(best===null)best=end}
+    h.pts[best]=(h.pts[best]||0)+1;if(best!==end)moved++}
+  return moved}
+function addDay(id,d){var h=H.find(function(x){return x.id===id}),n=parseInt(document.getElementById("p"+id).value,10);
+  if(!(n>0))return;h.undo=snap(h);h.done[d]=(h.done[d]||0)+n;var m=cascade(h,n,d);UI.sel=null;UI.msg={};UI.msg[id]=n+" added to "+d+(m?" · "+m+" went to earlier days":"");save();render()}
+function log(id){var h=H.find(function(x){return x.id===id}),el=document.getElementById("r"+id),n=parseInt(el.value,10);
+  if(!(n>0))return;h.undo=snap(h);h.done[today()]=(h.done[today()]||0)+n;var m=cascade(h,n);save();UI.msg=UI.msg||{};UI.msg[id]=n+" logged"+(m?" · "+m+" went to earlier days":"");render()}
+function undo(id){var h=H.find(function(x){return x.id===id});if(h.undo){var s=JSON.parse(h.undo);h.pts=s.p||s;h.done=s.d||h.done;h.undo=null;save();UI.msg={};UI.msg[id]="Undone";render()}}
+function setDay(id,d){var h=H.find(function(x){return x.id===id}),v=parseInt(document.getElementById("e"+id).value,10);
+  if(isNaN(v)||v<0)return;h.undo=snap(h);h.pts[d]=v;UI.sel=null;save();render()}
+function pick(id,d){UI.sel=(UI.sel&&UI.sel.id===id&&UI.sel.d===d)?null:{id:id,d:d};render()}
+function all(id){UI.all=UI.all||{};UI.all[id]=!UI.all[id];render()}
+function del(id){if(UI.del===id){H=H.filter(function(x){return x.id!==id});UI.del=null;save()}else UI.del=id;render()}
+function addHabit(){var n=document.getElementById("n").value.trim(),a=+document.getElementById("a").value,b=+document.getElementById("b").value,c=+document.getElementById("c").value,s=document.getElementById("s").value||today(),m=document.getElementById("am");
+  if(!n||!(a>0)){m.textContent="Add a name and a bare min.";return}
+  if(!(b>0))b=a;if(!(c>0))c=b;if(b<a)b=a;if(c<b)c=b;if(s>today())s=today();
+  H.push({id:Date.now(),name:n,min:a,ideal:b,goal:c,start:s,pts:{},done:{}});save();
+  ["n","a","b","c","s"].forEach(function(i){document.getElementById(i).value=""});m.textContent="";render()}
+function esc(s){return s.replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function render(){var t=today(),out="";
+  H.forEach(function(h){var D=days(h),tp=h.pts[t]||0,pct=Math.min(100,tp/h.min*100),gaps=D.filter(function(d){return(h.pts[d]||0)<h.min&&d!==t}).length,zeros=D.filter(function(d){return !(h.pts[d]>0)&&d!==t}).length;
+    var shown=(UI.all&&UI.all[h.id])?D:D.slice(-28),pad=pd(shown[0]).getDay(),g="";
+    for(var i=0;i<pad;i++)g+="<div></div>";
+    shown.forEach(function(d){var n=h.pts[d]||0,sel=UI.sel&&UI.sel.id===h.id&&UI.sel.d===d;
+      g+='<button class="d '+cls(h,n)+(sel?" sel":"")+(d===t?" today":"")+'" onclick="pick('+h.id+",'"+d+'\')">'+n+"<small>"+d.slice(8)+"</small></button>"});
+    var ed="";if(UI.sel&&UI.sel.id===h.id){ed='<div class="edit"><label>'+UI.sel.d+': '+(h.done[UI.sel.d]||0)+' reps logged · add more (spreads to earlier days under min)</label><div class="row"><input id="p'+h.id+'" type="number" inputmode="numeric" min="1" placeholder="Reps"><button onclick="addDay('+h.id+",'"+UI.sel.d+'\')">Add</button></div><label style="margin-top:10px">Or set this day exactly to</label><div class="row"><input id="e'+h.id+'" type="number" inputmode="numeric" min="0" value="'+(h.pts[UI.sel.d]||0)+'"><button onclick="setDay('+h.id+",'"+UI.sel.d+'\')">Set</button></div></div>'}
+    var m=(UI.msg&&UI.msg[h.id])||"";
+    out+='<div class="card"><div class="row sp"><div><div class="name">'+esc(h.name)+'</div><div class="chain">Chain: '+chain(h)+' day'+(chain(h)==1?"":"s")+' · '+zeros+' zero day'+(zeros==1?"":"s")+'</div></div><div class="lv">min '+h.min+' · ideal '+h.ideal+' · goal '+h.goal+'</div></div>'
+    +'<div class="bar"><i style="width:'+pct+'%;background:var(--'+(cls(h,tp)==="z"?"p":cls(h,tp))+')"></i></div>'
+    +'<div style="font-size:15px;font-weight:650;margin-top:2px">Done today: '+(h.done[t]||0)+' reps</div><div class="lv">Today’s box: '+tp+' / '+h.min+(tp>=h.min?" ✓":"")+(gaps?" · "+gaps+" earlier day"+(gaps==1?"":"s")+" under min":"")+'</div>'
+    +'<div class="row" style="margin-top:10px"><input id="r'+h.id+'" type="number" inputmode="numeric" min="1" placeholder="Reps done"><button onclick="log('+h.id+')">Log</button></div>'
+    +'<div class="msg">'+m+'</div><div class="grid">'+g+'</div>'+ed
+    +'<div class="row sp" style="margin-top:8px"><div>'+(D.length>28?'<button class="t" onclick="all('+h.id+')">'+((UI.all&&UI.all[h.id])?"Show last 28":"Show all "+D.length)+' days</button>':"")+(h.undo?'<button class="t" onclick="undo('+h.id+')">Undo</button>':"")+'</div><button class="t" onclick="del('+h.id+')">'+(UI.del===h.id?"Tap again to delete":"Delete")+'</button></div></div>'});
+  document.getElementById("list").innerHTML=out}
+load();document.getElementById("s").max=today();render();
+</script>
+</body>
+</html>
