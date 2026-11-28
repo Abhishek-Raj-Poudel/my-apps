@@ -22,7 +22,7 @@ import {
   TaskProjectPicker,
 } from "@/components/task-pickers"
 import { Badge } from "@/components/reui/badge"
-import { Button } from "@/components/ui/button"
+import { Button } from "@repo/ui/button"
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import {
   DropdownMenu,

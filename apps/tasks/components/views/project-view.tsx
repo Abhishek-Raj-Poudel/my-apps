@@ -20,7 +20,7 @@ import { TaskList } from "@/components/task-list"
 import { AddTaskDialog } from "@/components/add-task-dialog"
 import { exportProjectCsv, exportProjectMarkdown } from "@/lib/export-tasks"
 import { CsvImportDialog } from "@/components/csv-import-dialog"
-import { Button } from "@/components/ui/button"
+import { Button } from "@repo/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Dialog,

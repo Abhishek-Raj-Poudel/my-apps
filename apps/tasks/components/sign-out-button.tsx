@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation"
 import { Logout01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { Button } from "@/components/ui/button"
+import { Button } from "@repo/ui/button"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { createClient } from "@/lib/supabase/client"
 

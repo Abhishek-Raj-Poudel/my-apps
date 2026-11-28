@@ -11,7 +11,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Badge } from "@/components/reui/badge"
 import { TaskDatePicker, TaskPriorityPicker } from "@/components/task-pickers"
-import { Button } from "@/components/ui/button"
+import { Button } from "@repo/ui/button"
 import { Input } from "@/components/ui/input"
 import {
   DropdownMenu,

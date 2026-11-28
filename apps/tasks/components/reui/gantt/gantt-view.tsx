@@ -77,7 +77,7 @@ import {
 } from "date-fns"
 
 import { cn } from "cn"
-import { Button } from "@/components/ui/button"
+import { Button } from "@repo/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   ContextMenu,

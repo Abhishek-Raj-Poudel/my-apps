@@ -11,8 +11,15 @@
   },
   "dependencies": {
     "@repo/tokens": "workspace:*",
+    "@repo/ui": "workspace:*",
+    "@base-ui/react": "^1.9.0",
+    "@hugeicons/core-free-icons": "^4.4.0",
+    "@hugeicons/react": "^1.1.10",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
     "next": "16.4.6",
     "react": "19.3.0",
+    "react-day-picker": "^10.0.2",
     "react-dom": "19.3.0",
     "zustand": "^5.1.0"
   },

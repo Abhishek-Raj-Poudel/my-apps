@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@repo/tokens/tokens.css";
+@source "../../packages/ui/src";
 
 /* Temporary aliases: --nzd-* → shared tokens (Phase 2; remove after migration) */
 :root {

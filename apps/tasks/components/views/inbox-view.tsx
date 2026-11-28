@@ -8,7 +8,7 @@ import { TaskList } from "@/components/task-list"
 import { EditTaskDialog, TaskDetailSkeleton } from "@/components/task-dialog"
 import { AddTaskDialog } from "@/components/add-task-dialog"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Button } from "@/components/ui/button"
+import { Button } from "@repo/ui/button"
 import {
   deleteTask,
   duplicateTask,

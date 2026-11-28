@@ -15,8 +15,8 @@ import { useRender } from "@base-ui/react/use-render"
 import { format } from "date-fns"
 
 import { cn } from "cn"
-import { Button } from "@/components/ui/button"
-import { Calendar } from "@/components/ui/calendar"
+import { Button } from "@repo/ui/button"
+import { Calendar } from "@repo/ui/calendar"
 import {
   DropdownMenu,
   DropdownMenuContent,

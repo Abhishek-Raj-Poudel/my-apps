@@ -25,7 +25,7 @@ import {
   KanbanOverlay,
 } from "@/components/reui/kanban"
 import { PriorityBadge } from "@/components/priority-badge"
-import { Button } from "@/components/ui/button"
+import { Button } from "@repo/ui/button"
 import { Input } from "@/components/ui/input"
 import { formatDue, isTaskDone, todayISO, type BoardColumn, type Task } from "@/lib/tasks"
 import { cn } from "@/lib/utils"

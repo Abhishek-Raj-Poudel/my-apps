@@ -13,8 +13,8 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Badge } from "@/components/reui/badge"
-import { Button } from "@/components/ui/button"
-import { Calendar } from "@/components/ui/calendar"
+import { Button } from "@repo/ui/button"
+import { Calendar } from "@repo/ui/calendar"
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,

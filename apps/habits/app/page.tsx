@@ -1,9 +1,11 @@
 "use client"
 
 import { useState } from "react"
+import { Calendar } from "@repo/ui/calendar"
 import {
   useHabitsStore,
   chainOf,
+  dateKey,
   habitDays,
   levelOf,
   todayKey,
@@ -393,12 +395,15 @@ export default function Home() {
           </div>
         </div>
         <label className="mb-1 block text-[12px] text-[var(--nzd-mut)]">Start date (go back to patch old gaps)</label>
-        <input
-          type="date"
-          value={start}
-          onChange={(e) => setStart(e.target.value)}
-          className="mb-2 w-full rounded-[10px] border border-[var(--nzd-bd)] bg-[var(--nzd-bg)] px-2.5 py-2 text-[var(--nzd-tx)]"
-        />
+        <div className="mb-2">
+          <Calendar
+            mode="single"
+            selected={start ? new Date(`${start}T00:00:00`) : undefined}
+            onSelect={(selected) => {
+              if (selected) setStart(dateKey(selected))
+            }}
+          />
+        </div>
         <button
           type="button"
           onClick={handleAddHabit}

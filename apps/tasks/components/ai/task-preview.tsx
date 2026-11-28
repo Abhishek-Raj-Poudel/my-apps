@@ -6,7 +6,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { TaskPreviewItem } from "@/components/ai/task-preview-item"
 import { Badge } from "@/components/reui/badge"
-import { Button } from "@/components/ui/button"
+import { Button } from "@repo/ui/button"
 import { Input } from "@/components/ui/input"
 import type { Project } from "@/lib/tasks"
 import type { DraftItem } from "@/lib/ai/schema"

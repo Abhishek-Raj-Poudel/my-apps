@@ -12,7 +12,7 @@ import type {
 } from "@/components/reui/gantt/gantt-types"
 import { GanttView } from "@/components/reui/gantt/gantt-view"
 import { Frame, FramePanel } from "@/components/reui/frame"
-import { Button } from "@/components/ui/button"
+import { Button } from "@repo/ui/button"
 import {
   addDays,
   fromISO,
