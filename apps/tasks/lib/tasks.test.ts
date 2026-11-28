@@ -1,0 +1,254 @@
+import { describe, expect, it } from "vitest"
+
+import {
+  COLUMNS,
+  compareTasks,
+  flattenTasks,
+  fromISO,
+  getProjects,
+  getTodayTasks,
+  getTodayTaskTree,
+  hasNewerRevision,
+  isTaskDone,
+  loadLocalTestProjects,
+  notDoneColumnFor,
+  renameProject,
+  sortTaskTree,
+  toISO,
+  toggledStatusKey,
+  type BoardColumn,
+  type Project,
+  type Task,
+} from "./tasks"
+
+function task(patch: Partial<Task>): Task {
+  return {
+    id: patch.title ?? "id",
+    title: "",
+    status: "todo",
+    priority: 4,
+    start: "2026-11-11",
+    due: null,
+    ...patch,
+  }
+}
+
+describe("hasNewerRevision", () => {
+  it("ignores the echo of our own write and accepts another device's revision", () => {
+    const local = new Map([
+      ["a", 5],
+      ["b", 2],
+    ])
+
+    expect(hasNewerRevision(new Map([["a", 5]]), local)).toBe(false)
+    expect(hasNewerRevision(new Map([["a", 6]]), local)).toBe(true)
+    expect(hasNewerRevision(new Map([["unknown", 1]]), local)).toBe(true)
+  })
+})
+
+describe("compareTasks", () => {
+  it("sorts by due date, then priority, then title, with undated tasks last", () => {
+    const tasks = [
+      task({ title: "Undated high", priority: 1 }),
+      task({ title: "Later", due: "2026-11-20" }),
+      task({ title: "Sooner low", due: "2026-11-12", priority: 3 }),
+      task({ title: "Sooner high", due: "2026-11-12", priority: 1 }),
+    ]
+
+    expect(tasks.sort(compareTasks).map((item) => item.title)).toEqual([
+      "Sooner high",
+      "Sooner low",
+      "Later",
+      "Undated high",
+    ])
+  })
+})
+
+describe("flattenTasks", () => {
+  it("walks subtasks depth-first with their depth", () => {
+    const parent = task({ title: "Parent", subtasks: [task({ title: "Child" })] })
+
+    expect(flattenTasks([parent]).map(({ task: item, depth }) => [item.title, depth])).toEqual([
+      ["Parent", 0],
+      ["Child", 1],
+    ])
+  })
+})
+
+describe("sortTaskTree", () => {
+  it("sorts each sibling group and keeps subtasks under their parents", () => {
+    const a2 = task({ title: "A2", due: "2026-11-12" })
+    const a1 = task({ title: "A1", due: "2026-11-14" })
+    const a = task({ title: "A", due: "2026-11-12", subtasks: [a1, a2] })
+    const b = task({ title: "B", due: "2026-11-13" })
+
+    const sorted = sortTaskTree([b, a])
+
+    expect(sorted.map((item) => item.title)).toEqual(["A", "B"])
+    expect(sorted[0].subtasks?.map((item) => item.title)).toEqual(["A2", "A1"])
+    expect(flattenTasks(sorted).map(({ task: item }) => item.title)).toEqual(["A", "A2", "A1", "B"])
+  })
+})
+
+describe("local dates", () => {
+  it("round-trips a calendar date without a UTC shift", () => {
+    expect(toISO(fromISO("2026-11-13"))).toBe("2026-11-13")
+  })
+})
+
+describe("isTaskDone", () => {
+  const custom: BoardColumn[] = [
+    { key: "todo", label: "To do" },
+    { key: "shipped", label: "Shipped" },
+  ]
+  it("matches a done column by label, not only the literal done key", () => {
+    expect(isTaskDone(task({ status: "shipped" }), custom)).toBe(true)
+    expect(isTaskDone(task({ status: "todo" }), custom)).toBe(false)
+    expect(isTaskDone(task({ status: "done" }), custom)).toBe(true)
+  })
+})
+
+describe("done column toggling", () => {
+  const custom: BoardColumn[] = [
+    { key: "todo", label: "To do" },
+    { key: "doing", label: "Doing" },
+    { key: "shipped", label: "Shipped" },
+  ]
+
+  it("picks the first non-done column when un-completing", () => {
+    expect(notDoneColumnFor([...COLUMNS])?.key).toBe("todo")
+    expect(notDoneColumnFor(custom)?.key).toBe("todo")
+    expect(notDoneColumnFor([{ key: "done", label: "Done" }])?.key).toBe("done")
+  })
+
+  it("completes and un-completes with built-in and custom columns", () => {
+    expect(toggledStatusKey("todo", [...COLUMNS])).toBe("done")
+    expect(toggledStatusKey("doing", [...COLUMNS])).toBe("done")
+    expect(toggledStatusKey("done", [...COLUMNS])).toBe("todo")
+
+    expect(toggledStatusKey("todo", custom)).toBe("shipped")
+    expect(toggledStatusKey("doing", custom)).toBe("shipped")
+    expect(toggledStatusKey("shipped", custom)).toBe("todo")
+  })
+})
+
+describe("getTodayTasks", () => {
+  const project: Project = {
+    id: "p",
+    name: "Project",
+    isDefault: false,
+    archived: false,
+    columns: [...COLUMNS],
+    tasks: [
+      task({ title: "Overdue", start: "2026-11-10", due: "2026-11-11" }),
+      task({ title: "Started today", start: "2026-11-13", due: "2026-11-14" }),
+      task({ title: "Starts tomorrow", start: "2026-11-14", due: "2026-11-15" }),
+      task({ title: "Undated", start: "2026-11-13", due: null }),
+    ],
+  }
+
+  it("keeps overdue and tasks whose window includes today, drops future starts", () => {
+    expect(getTodayTasks([project], "2026-11-13").map((item) => item.task.title)).toEqual([
+      "Overdue",
+      "Started today",
+      "Undated",
+    ])
+  })
+
+  it("lists each matching task once — a today subtask is not duplicated and future ones stay out", () => {
+    const child = task({ title: "Child", start: "2026-11-13", due: null })
+    const future = task({ title: "Future child", start: "2026-11-20", due: null })
+    const parent = task({
+      title: "Parent",
+      start: "2026-11-13",
+      due: null,
+      subtasks: [child, future],
+    })
+    const nested: Project = {
+      id: "p",
+      name: "Project",
+      isDefault: false,
+      archived: false,
+      columns: [...COLUMNS],
+      tasks: [parent],
+    }
+
+    const items = getTodayTasks([nested], "2026-11-13")
+    const flat = flattenTasks(items.map((item) => item.task))
+
+    expect(items.map((item) => item.task.title).sort()).toEqual(["Child", "Parent"])
+    expect(new Set(flat.map(({ task }) => task.id)).size).toBe(flat.length)
+    expect(items.map((item) => item.depth)).toEqual([1, 0])
+  })
+})
+
+describe("getTodayTaskTree", () => {
+  const project: Project = {
+    id: "p",
+    name: "Project",
+    isDefault: false,
+    archived: false,
+    columns: [...COLUMNS],
+    tasks: [],
+  }
+
+  it("keeps a due subtask nested under its due parent", () => {
+    const nested: Project = {
+      ...project,
+      tasks: [
+        task({
+          title: "Parent",
+          start: "2026-11-13",
+          due: null,
+          subtasks: [task({ title: "Child", start: "2026-11-13", due: null })],
+        }),
+      ],
+    }
+    const tree = getTodayTaskTree([nested], "2026-11-13")
+    expect(tree.map((item) => item.title)).toEqual(["Parent"])
+    expect(tree[0].subtasks?.map((item) => item.title)).toEqual(["Child"])
+  })
+
+  it("lifts a due subtask when its parent is not due", () => {
+    const nested: Project = {
+      ...project,
+      tasks: [
+        task({
+          title: "Future parent",
+          start: "2026-11-20",
+          due: null,
+          subtasks: [task({ title: "Due child", start: "2026-11-13", due: null })],
+        }),
+      ],
+    }
+    expect(getTodayTaskTree([nested], "2026-11-13").map((item) => item.title)).toEqual([
+      "Due child",
+    ])
+  })
+})
+
+describe("renameProject", () => {
+  it("renames the target project, trims the name, and leaves the rest untouched", () => {
+    loadLocalTestProjects()
+    const before = getProjects()
+    const target = before.find((project) => !project.isDefault) ?? before[0]
+
+    renameProject(target.id, "  Renamed project  ")
+
+    const after = getProjects()
+    expect(after.find((project) => project.id === target.id)?.name).toBe("Renamed project")
+    expect(
+      after.filter((project) => project.id !== target.id).map((project) => project.name),
+    ).toEqual(before.filter((project) => project.id !== target.id).map((project) => project.name))
+  })
+
+  it("ignores blank names and unknown project ids", () => {
+    loadLocalTestProjects()
+    const before = getProjects().map((project) => project.name)
+
+    renameProject(getProjects()[0].id, "   ")
+    renameProject("missing-project", "Ghost")
+
+    expect(getProjects().map((project) => project.name)).toEqual(before)
+  })
+})

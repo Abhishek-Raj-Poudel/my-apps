@@ -1,0 +1,513 @@
+"use client"
+
+import { useEffect, useRef, useState, type SubmitEvent } from "react"
+import { usePathname, useRouter } from "next/navigation"
+import Link from "next/link"
+import {
+  Add01Icon,
+  Calendar01Icon,
+  Folder01Icon,
+  Delete01Icon,
+  More01Icon,
+  PencilEdit01Icon,
+  DragDropVerticalIcon,
+  SparklesIcon,
+} from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core"
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable"
+import { CSS } from "@dnd-kit/utilities"
+
+import { BrainDumpDialog } from "@/components/ai/brain-dump-dialog"
+import { InstallButton } from "@/components/install-button"
+import { SignOutMenuItem } from "@/components/sign-out-button"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Input } from "@/components/ui/input"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { createClient } from "@/lib/supabase/client"
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuAction,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+} from "@/components/ui/sidebar"
+import {
+  addProject,
+  archiveProject,
+  deleteProject,
+  reloadProjectsFromSupabase,
+  renameProject,
+  reorderProjects,
+  useProjects,
+  getTodayTasks,
+  loadLocalTestProjects,
+} from "@/lib/tasks"
+import { useTodayISO } from "@/hooks/use-today-iso"
+import { MobileDock } from "@/components/app/mobile-dock"
+import { AddTaskDialog } from "@/components/add-task-dialog"
+
+function SortableProjectItem({
+  project,
+  isActive,
+  onEdit,
+  onDelete,
+  onArchive,
+}: {
+  project: { id: string; name: string }
+  isActive: boolean
+  onEdit: () => void
+  onDelete: () => void
+  onArchive: () => void
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: project.id,
+  })
+  return (
+    <SidebarMenuItem
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={isDragging ? "opacity-50" : ""}
+    >
+      <SidebarMenuButton
+        isActive={isActive}
+        aria-current={isActive ? "page" : undefined}
+        render={<Link href={"/projects/" + project.id} />}
+      >
+        <HugeiconsIcon
+          icon={DragDropVerticalIcon}
+          className="cursor-grab"
+          {...attributes}
+          {...listeners}
+        />
+        <HugeiconsIcon icon={Folder01Icon} aria-hidden="true" />
+        <span>{project.name}</span>
+      </SidebarMenuButton>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={<SidebarMenuAction type="button" aria-label={"Actions for " + project.name} />}
+        >
+          <HugeiconsIcon icon={More01Icon} aria-hidden="true" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="right" align="start">
+          <DropdownMenuItem onClick={onEdit}>
+            <HugeiconsIcon icon={PencilEdit01Icon} aria-hidden="true" />
+            Edit project
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={onArchive}>
+            <HugeiconsIcon icon={Folder01Icon} aria-hidden="true" />
+            Archive project
+          </DropdownMenuItem>
+          <DropdownMenuItem className="text-destructive" onClick={onDelete}>
+            <HugeiconsIcon icon={Delete01Icon} aria-hidden="true" />
+            Delete project
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </SidebarMenuItem>
+  )
+}
+
+export function AppShell({
+  userId,
+  testMode,
+  children,
+}: {
+  userId: string
+  testMode: boolean
+  children: React.ReactNode
+}) {
+  const router = useRouter()
+  const pathname = usePathname()
+  const projects = useProjects()
+  const [profileName, setProfileName] = useState(testMode ? "Test mode" : "Account")
+  const [addProjectOpen, setAddProjectOpen] = useState(false)
+  const [newProject, setNewProject] = useState("")
+  const [addTaskOpen, setAddTaskOpen] = useState(false)
+  const [brainDumpOpen, setBrainDumpOpen] = useState(false)
+  const [editProjectOpen, setEditProjectOpen] = useState(false)
+  const [editingProjectId, setEditingProjectId] = useState<string | null>(null)
+  const [projectNameDraft, setProjectNameDraft] = useState("")
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null)
+  const projectInputRef = useRef<HTMLInputElement>(null)
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
+
+  const projectId = pathname.startsWith("/projects/")
+    ? decodeURIComponent(pathname.replace(/^\/projects\//, "").split("/")[0] ?? "")
+    : null
+
+  const defaultProject = projects.find((p) => p.isDefault)
+  const regularProjects = projects.filter((p) => !p.isDefault && !p.archived)
+  const today = useTodayISO()
+  const todayTasks = getTodayTasks(projects, today)
+  const projectBeingEdited = projects.find((p) => p.id === editingProjectId)
+
+  useEffect(() => {
+    if (testMode) {
+      loadLocalTestProjects()
+      return
+    }
+    void reloadProjectsFromSupabase(userId)
+  }, [testMode, userId])
+
+  useEffect(() => {
+    if (testMode) return
+    let current = true
+    void createClient()
+      .auth.getUser()
+      .then(({ data }) => {
+        if (!current || !data.user) return
+        const metadata = data.user.user_metadata
+        const metadataName = [metadata.full_name, metadata.name, metadata.given_name].find(
+          (v): v is string => typeof v === "string" && v.trim().length > 0,
+        )
+        const emailName = data.user.email?.split("@")[0]
+        setProfileName(metadataName?.trim() ?? emailName ?? "Account")
+      })
+    return () => {
+      current = false
+    }
+  }, [testMode, userId])
+
+  function handleAddProject(e: SubmitEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const name = newProject.trim()
+    if (!name) return
+    const id = addProject(name)
+    router.push("/projects/" + id)
+    setNewProject("")
+    setAddProjectOpen(false)
+  }
+  function requestDeleteProject(id: string, name: string) {
+    if (projects.find((p) => p.id === id)?.isDefault) return
+    setDeleteTarget({ id, name })
+    setEditProjectOpen(false)
+    setDeleteConfirmOpen(true)
+  }
+  function confirmDeleteProject() {
+    if (!deleteTarget) return
+    deleteProject(deleteTarget.id)
+    if (projectId === deleteTarget.id) router.push("/today")
+    setDeleteConfirmOpen(false)
+    setDeleteTarget(null)
+  }
+  function handleArchiveProject(id: string) {
+    archiveProject(id)
+    if (projectId === id) router.push("/today")
+  }
+  function handleProjectDragEnd(event: DragEndEvent) {
+    const { active, over } = event
+    if (!over || active.id === over.id) return
+    const oldIndex = regularProjects.findIndex((p) => p.id === active.id)
+    const newIndex = regularProjects.findIndex((p) => p.id === over.id)
+    if (oldIndex === -1 || newIndex === -1) return
+    const reordered = [...regularProjects]
+    const [moved] = reordered.splice(oldIndex, 1)
+    reordered.splice(newIndex, 0, moved)
+    reorderProjects(reordered.map((p) => p.id))
+  }
+  return (
+    <SidebarProvider>
+      <Sidebar variant="inset">
+        <SidebarHeader>
+          <div className="flex h-8 items-center px-2 font-heading text-sm font-semibold tracking-tight">
+            Tasks
+          </div>
+        </SidebarHeader>
+        <SidebarContent>
+          <SidebarGroup>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton type="button" onClick={() => setAddTaskOpen(true)}>
+                    <HugeiconsIcon icon={Add01Icon} aria-hidden="true" />
+                    <span>Add task</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+                <SidebarMenuItem>
+                  <SidebarMenuButton type="button" onClick={() => setBrainDumpOpen(true)}>
+                    <HugeiconsIcon icon={SparklesIcon} aria-hidden="true" />
+                    <span>Brain dump</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+          <SidebarGroup>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    isActive={pathname === "/today"}
+                    aria-current={pathname === "/today" ? "page" : undefined}
+                    render={<Link href="/today" />}
+                  >
+                    <HugeiconsIcon icon={Calendar01Icon} aria-hidden="true" />
+                    <span>Today</span>
+                  </SidebarMenuButton>
+                  <SidebarMenuBadge>{todayTasks.length}</SidebarMenuBadge>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+          {defaultProject && (
+            <SidebarGroup>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      isActive={pathname === "/inbox"}
+                      aria-current={pathname === "/inbox" ? "page" : undefined}
+                      render={<Link href="/inbox" />}
+                    >
+                      <HugeiconsIcon icon={Folder01Icon} aria-hidden="true" />
+                      <span>{defaultProject.name}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          )}
+          <SidebarGroup>
+            <SidebarGroupLabel>Projects</SidebarGroupLabel>
+            <SidebarGroupContent className="flex flex-col gap-2">
+              <DndContext
+                sensors={sensors}
+                collisionDetection={closestCenter}
+                onDragEnd={handleProjectDragEnd}
+              >
+                <SortableContext
+                  items={regularProjects.map((p) => p.id)}
+                  strategy={verticalListSortingStrategy}
+                >
+                  <SidebarMenu>
+                    {regularProjects.map((project) => (
+                      <SortableProjectItem
+                        key={project.id}
+                        project={project}
+                        isActive={projectId === project.id}
+                        onEdit={() => {
+                          setEditingProjectId(project.id)
+                          setProjectNameDraft(project.name)
+                          setEditProjectOpen(true)
+                        }}
+                        onArchive={() => handleArchiveProject(project.id)}
+                        onDelete={() => requestDeleteProject(project.id, project.name)}
+                      />
+                    ))}
+                  </SidebarMenu>
+                </SortableContext>
+              </DndContext>
+              {addProjectOpen ? (
+                <form onSubmit={handleAddProject}>
+                  <Input
+                    ref={projectInputRef}
+                    value={newProject}
+                    onChange={(e) => setNewProject(e.target.value)}
+                    placeholder="+ Add project"
+                    aria-label="New project name"
+                    autoComplete="off"
+                    maxLength={60}
+                    autoFocus
+                    onBlur={() => setAddProjectOpen(false)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        setAddProjectOpen(false)
+                        projectInputRef.current?.blur()
+                      }
+                    }}
+                  />
+                </form>
+              ) : (
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    type="button"
+                    size="sm"
+                    onClick={() => {
+                      setAddProjectOpen(true)
+                      setTimeout(() => projectInputRef.current?.focus(), 0)
+                    }}
+                  >
+                    <HugeiconsIcon icon={Add01Icon} aria-hidden="true" />
+                    <span>Add project</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              )}
+            </SidebarGroupContent>
+          </SidebarGroup>
+        </SidebarContent>
+        <SidebarFooter>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <SidebarMenuButton size="lg" aria-label={"Profile menu for " + profileName} />
+                  }
+                >
+                  <Avatar aria-hidden="true">
+                    <AvatarFallback>
+                      {profileName.trim().charAt(0).toUpperCase() || "A"}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span className="min-w-0 flex-1 truncate text-left text-sm font-medium">
+                    {profileName}
+                  </span>
+                  <HugeiconsIcon icon={More01Icon} aria-hidden="true" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="top" align="start">
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>{profileName}</DropdownMenuLabel>
+                  </DropdownMenuGroup>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => router.push("/archive")}>
+                    <HugeiconsIcon icon={Folder01Icon} aria-hidden="true" />
+                    Archive
+                  </DropdownMenuItem>
+                  {testMode ? (
+                    <DropdownMenuItem
+                      onClick={() => {
+                        document.cookie = "tasks-test-mode=; Max-Age=0; Path=/; SameSite=Strict"
+                        router.refresh()
+                      }}
+                    >
+                      Exit test mode
+                    </DropdownMenuItem>
+                  ) : (
+                    <SignOutMenuItem />
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarFooter>
+      </Sidebar>
+      <SidebarInset className="min-w-0">{children}</SidebarInset>
+      <AddTaskDialog
+        open={addTaskOpen}
+        onOpenChange={setAddTaskOpen}
+        projects={projects}
+        defaultProjectId={projectId ?? defaultProject?.id}
+        onProjectCreated={(pid) => router.push("/projects/" + pid)}
+      />
+      <BrainDumpDialog open={brainDumpOpen} onOpenChange={setBrainDumpOpen} />
+      <Dialog open={editProjectOpen} onOpenChange={setEditProjectOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit project</DialogTitle>
+            <DialogDescription>
+              Rename the project or delete it with all its tasks.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!editingProjectId || !projectNameDraft.trim()) return
+              renameProject(editingProjectId, projectNameDraft)
+              setEditProjectOpen(false)
+            }}
+            className="flex flex-col gap-4"
+          >
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="project-name" className="text-xs font-semibold text-muted-foreground">
+                Name
+              </label>
+              <Input
+                id="project-name"
+                value={projectNameDraft}
+                onChange={(e) => setProjectNameDraft(e.target.value)}
+                maxLength={60}
+                required
+                autoFocus
+              />
+            </div>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              {projectBeingEdited && !projectBeingEdited.isDefault && (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  className="sm:mr-auto"
+                  onClick={() => {
+                    if (projectBeingEdited)
+                      requestDeleteProject(projectBeingEdited.id, projectBeingEdited.name)
+                  }}
+                >
+                  Delete project
+                </Button>
+              )}
+              <Button type="button" variant="outline" onClick={() => setEditProjectOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={!projectNameDraft.trim()}>
+                Save
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={deleteConfirmOpen} onOpenChange={setDeleteConfirmOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete project?</DialogTitle>
+            <DialogDescription>
+              Delete &quot;{deleteTarget?.name}&quot; and all its tasks. This cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setDeleteConfirmOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="button" variant="destructive" onClick={confirmDeleteProject}>
+              Delete
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <MobileDock showToday={pathname === "/today"} isInbox={pathname === "/inbox"} />
+      <InstallButton />
+    </SidebarProvider>
+  )
+}

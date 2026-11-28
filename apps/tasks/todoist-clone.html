@@ -1,0 +1,847 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tasks</title>
+    <style>
+      /* ============ DESIGN TOKENS ============
+   NEXTJS: move these into globals.css (or tailwind.config theme.extend.colors) */
+      :root {
+        --bg: #191919;
+        --side: #202020;
+        --card: #262626;
+        --line: #333;
+        --text: #e8e8e8;
+        --muted: #8c8c8c;
+        --accent: #6c9bff;
+        --p1: #e5534b;
+        --p2: #e0902f;
+        --p3: #5b8def;
+        --p4: #6b6b6b;
+        --day-w: 30px; /* min width of one Gantt day column */
+        --label-w: 170px; /* width of the Gantt task-name column */
+      }
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        display: flex;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          14px/1.45 system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+      }
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        cursor: pointer;
+        background: none;
+        border: 0;
+      }
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      /* ============ SIDEBAR ============ */
+      #sidebar {
+        width: 240px;
+        flex: none;
+        background: var(--side);
+        border-right: 1px solid var(--line);
+        display: flex;
+        flex-direction: column;
+        padding: 14px 10px;
+      }
+      #sidebar h1 {
+        font-size: 15px;
+        margin: 0 6px 14px;
+      }
+      #project-list {
+        flex: 1;
+        overflow: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .project {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 8px;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      .project:hover {
+        background: #2a2a2a;
+      }
+      .project.active {
+        background: #303030;
+      }
+      .project .name {
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .project .count {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .project .del {
+        color: var(--muted);
+        visibility: hidden;
+        padding: 0 4px;
+      }
+      .project:hover .del {
+        visibility: visible;
+      }
+      #project-input,
+      #quick-input {
+        width: 100%;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 8px 10px;
+      }
+      #project-input::placeholder,
+      #quick-input::placeholder {
+        color: var(--muted);
+      }
+
+      /* ============ MAIN ============ */
+      #main {
+        flex: 1;
+        min-width: 0;
+        overflow: auto;
+        padding: 24px 28px 60px;
+      }
+      #project-title {
+        margin: 0 0 14px;
+        font-size: 24px;
+      }
+      #quick-wrap {
+        margin-bottom: 6px;
+      }
+      #preview {
+        min-height: 24px;
+        margin: 6px 0 18px;
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .chip {
+        font-size: 12px;
+        padding: 1px 8px;
+        border-radius: 10px;
+        background: var(--card);
+        border: 1px solid var(--line);
+        color: var(--muted);
+      }
+      .empty {
+        color: var(--muted);
+        padding: 40px 0;
+      }
+      kbd {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        padding: 0 5px;
+        font-size: 12px;
+      }
+
+      /* ============ GANTT ============ */
+      .section-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0 0 8px;
+      }
+      .section-head h2 {
+        font-size: 15px;
+        margin: 0;
+        flex: 1;
+      }
+      .section-head button {
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 2px 10px;
+      }
+      .section-head button:hover {
+        background: var(--card);
+      }
+      #gantt {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        overflow: auto;
+        max-height: 300px;
+        margin-bottom: 28px;
+      }
+      /* every row (header + one per task) is a grid with the same column template */
+      .g-row {
+        display: grid;
+        grid-template-columns: var(--label-w) repeat(var(--days), minmax(var(--day-w), 1fr));
+        min-width: calc(var(--label-w) + var(--days) * var(--day-w));
+        border-bottom: 1px solid var(--line);
+      }
+      .g-row:last-child {
+        border-bottom: 0;
+      }
+      .g-head {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: var(--side);
+      }
+      .g-label {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        background: var(--bg);
+        padding: 6px 10px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        border-right: 1px solid var(--line);
+      }
+      .g-head .g-label {
+        background: var(--side);
+      }
+      .g-cell {
+        border-left: 1px solid #2a2a2a;
+        grid-row: 1;
+      }
+      .g-cell.weekend {
+        background: #1e1e1e;
+      }
+      .g-cell.today {
+        background: #26324a;
+      }
+      .g-day {
+        text-align: center;
+        font-size: 11px;
+        color: var(--muted);
+        padding: 3px 0;
+        line-height: 1.2;
+      }
+      .g-day b {
+        display: block;
+        font-size: 12px;
+        color: var(--text);
+        font-weight: 600;
+      }
+      /* the bar sits in the SAME grid row as the cells (grid-row:1) and spans columns */
+      .g-bar {
+        grid-row: 1;
+        align-self: center;
+        height: 16px;
+        border-radius: 4px;
+        margin: 0 2px;
+        opacity: 0.9;
+      }
+      .g-bar.done {
+        opacity: 0.3;
+      }
+
+      /* ============ KANBAN ============ */
+      #board {
+        display: grid;
+        grid-template-columns: repeat(var(--cols), minmax(210px, 1fr));
+        gap: 12px;
+        align-items: start;
+        overflow-x: auto;
+      }
+      .col {
+        background: var(--side);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 10px;
+        min-height: 120px;
+      }
+      .col.over {
+        border-color: var(--accent);
+      }
+      .col h3 {
+        margin: 0 0 10px;
+        font-size: 13px;
+        display: flex;
+        justify-content: space-between;
+      }
+      .col h3 span {
+        color: var(--muted);
+      }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-left: 3px solid var(--p4);
+        border-radius: 6px;
+        padding: 8px 10px;
+        margin-bottom: 8px;
+        cursor: grab;
+      }
+      .card.dragging {
+        opacity: 0.4;
+      }
+      .card.p1 {
+        border-left-color: var(--p1);
+      }
+      .card.p2 {
+        border-left-color: var(--p2);
+      }
+      .card.p3 {
+        border-left-color: var(--p3);
+      }
+      .card.done .title {
+        text-decoration: line-through;
+        color: var(--muted);
+      }
+      .card .meta {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 4px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .card .meta .spacer {
+        flex: 1;
+      }
+      .card .act {
+        visibility: hidden;
+        padding: 0 4px;
+        color: var(--muted);
+      }
+      .card:hover .act {
+        visibility: visible;
+      }
+      .card .act:hover {
+        color: var(--text);
+      }
+      .hint {
+        color: var(--muted);
+        font-size: 12px;
+        margin-top: 24px;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- ============ STATIC SHELL ============
+     Only the lists inside are re-rendered, so inputs never lose focus.
+     NEXTJS: <Sidebar/> and <ProjectPage/> components -->
+    <aside id="sidebar">
+      <h1>Tasks</h1>
+      <div id="project-list"></div>
+      <input
+        id="project-input"
+        placeholder="+ Add project (Enter)"
+        autocomplete="off"
+        maxlength="60"
+      />
+    </aside>
+
+    <main id="main">
+      <h1 id="project-title"></h1>
+      <div id="quick-wrap">
+        <input
+          id="quick-input"
+          autocomplete="off"
+          maxlength="200"
+          placeholder='Add task: "Fix navbar !1 @tomorrow #doing"  (press q)'
+        />
+      </div>
+      <div id="preview"></div>
+
+      <div id="project-body">
+        <div class="section-head">
+          <h2>Timeline</h2>
+          <button data-action="gantt-prev" aria-label="Previous week">&larr;</button>
+          <button data-action="gantt-today">Today</button>
+          <button data-action="gantt-next" aria-label="Next week">&rarr;</button>
+        </div>
+        <div id="gantt"></div>
+
+        <div class="section-head"><h2>Board</h2></div>
+        <div id="board"></div>
+
+        <p class="hint">
+          <kbd>q</kbd> new task &nbsp; <kbd>p</kbd> new project &nbsp; <kbd>Esc</kbd> leave input<br />
+          In a task: <kbd>!1</kbd> <kbd>!2</kbd> <kbd>!3</kbd> priority (<kbd>!</kbd> = high) &nbsp;
+          <kbd>@fri</kbd> <kbd>@tomorrow</kbd> <kbd>@+3</kbd> <kbd>@12/25</kbd>
+          <kbd>@2026-12-25</kbd> due date &nbsp; <kbd>~today</kbd> start date &nbsp;
+          <kbd>#doing</kbd> column
+        </p>
+      </div>
+      <div id="empty-state" class="empty" hidden>
+        Create a project in the sidebar to get started.
+      </div>
+    </main>
+
+    <script>
+      /* =====================================================================
+   1. CONFIG + DATA MODEL
+   ---------------------------------------------------------------------
+   State shape (this is what gets saved to localStorage):
+   {
+     activeId: "abc",
+     projects: [
+       { id, name, tasks: [
+           { id, title,
+             status:   "todo" | "doing" | "review" | "done",
+             priority: 1 | 2 | 3 | 4,        // 1 = highest, 4 = none
+             start:    "YYYY-MM-DD",          // Gantt bar start
+             due:      "YYYY-MM-DD" | null    // Gantt bar end
+           } ] }
+     ]
+   }
+   NEXTJS: put these types in types.ts; replace `state` with useReducer or
+   Zustand; swap save()/load() for a persist middleware or API calls.
+   ===================================================================== */
+      const STORAGE_KEY = "todoist-clone-v1"
+      const GANTT_DAYS = 21 // how many day columns the timeline shows
+
+      // Remove the review line if you don't want that column. Order = left to right.
+      const COLUMNS = [
+        { key: "todo", label: "To do" },
+        { key: "doing", label: "Doing" },
+        { key: "review", label: "Review" },
+        { key: "done", label: "Done" },
+      ]
+
+      let state = load()
+      let ganttOffset = 0 // weeks shifted from "today" (UI-only state, not saved)
+
+      /* ---------- persistence ---------- */
+      function load() {
+        try {
+          const s = JSON.parse(localStorage.getItem(STORAGE_KEY))
+          if (s && Array.isArray(s.projects)) return s
+        } catch (e) {
+          /* corrupted or blocked storage -> fall through to defaults */
+        }
+        const first = { id: uid(), name: "Inbox", tasks: [] }
+        return { activeId: first.id, projects: [first] }
+      }
+      function save() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+        } catch (e) {}
+      }
+      // NEXTJS: localStorage only exists in the browser. Read it inside useEffect
+      // (not during render) or you'll get hydration errors.
+
+      /* ---------- helpers ---------- */
+      const $ = (id) => document.getElementById(id)
+      // function declaration (hoisted) because load() above calls it before this line runs
+      function uid() {
+        return Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
+      }
+      // Escape user text before putting it in innerHTML. (React does this for you.)
+      const esc = (s) =>
+        String(s).replace(
+          /[&<>"']/g,
+          (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+        )
+      const activeProject = () => state.projects.find((p) => p.id === state.activeId)
+
+      /* =====================================================================
+   2. DATE HELPERS
+   Dates are stored as local "YYYY-MM-DD" strings. We avoid
+   toISOString() because it converts to UTC and can shift the day.
+   ===================================================================== */
+      const pad = (n) => String(n).padStart(2, "0")
+      const toISO = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+      const fromISO = (s) => {
+        const [y, m, d] = s.split("-").map(Number)
+        return new Date(y, m - 1, d)
+      }
+      const today = () => {
+        const d = new Date()
+        return new Date(d.getFullYear(), d.getMonth(), d.getDate())
+      }
+      const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
+      const diffDays = (a, b) => Math.round((b - a) / 86400000) // b - a in whole days
+      const fmtShort = (iso) =>
+        fromISO(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+
+      // Build a valid date or return null (rejects things like 2/31)
+      function makeDate(y, m, d) {
+        const dt = new Date(y, m - 1, d)
+        return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d
+          ? toISO(dt)
+          : null
+      }
+
+      const WEEKDAYS = {
+        sun: 0,
+        sunday: 0,
+        mon: 1,
+        monday: 1,
+        tue: 2,
+        tuesday: 2,
+        wed: 3,
+        wednesday: 3,
+        thu: 4,
+        thursday: 4,
+        fri: 5,
+        friday: 5,
+        sat: 6,
+        saturday: 6,
+      }
+
+      // Turn the text after "@" or "~" into an ISO date, or null if not understood.
+      function parseDateWord(word) {
+        const w = word.toLowerCase(),
+          t = today()
+        let m
+        if (w === "today") return toISO(t)
+        if (w === "tomorrow" || w === "tmr") return toISO(addDays(t, 1))
+        if ((m = w.match(/^\+(\d{1,3})$/))) return toISO(addDays(t, +m[1])) // +3 = in 3 days
+        if (w in WEEKDAYS) return toISO(addDays(t, (WEEKDAYS[w] - t.getDay() + 7) % 7 || 7)) // next such weekday
+        if ((m = w.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) return makeDate(+m[1], +m[2], +m[3])
+        if ((m = w.match(/^(\d{1,2})\/(\d{1,2})$/))) {
+          // month/day
+          let iso = makeDate(t.getFullYear(), +m[1], +m[2])
+          if (iso && fromISO(iso) < t) iso = makeDate(t.getFullYear() + 1, +m[1], +m[2]) // already passed -> next year
+          return iso
+        }
+        return null
+      }
+
+      /* =====================================================================
+   3. QUICK-ADD PARSER  (the keyboard-shortcut syntax)
+   ---------------------------------------------------------------------
+     !1 !2 !3   priority (! alone = !1)      @date  due date
+     ~date      start date                   #col   column (todo/doing/review/done)
+   Anything not understood stays in the title, so nothing is silently lost.
+   NEXTJS: keep this as a pure function in lib/parseTask.ts (easy to unit test).
+   ===================================================================== */
+      function parseQuick(text) {
+        const out = { title: "", priority: 4, start: null, due: null, status: "todo" }
+        const words = []
+        for (const tok of text.trim().split(/\s+/)) {
+          let m
+          if ((m = tok.match(/^!([1-4])?$/))) {
+            out.priority = m[1] ? +m[1] : 1
+            continue
+          }
+          if (tok[0] === "@" && tok.length > 1) {
+            const d = parseDateWord(tok.slice(1))
+            if (d) {
+              out.due = d
+              continue
+            }
+          }
+          if (tok[0] === "~" && tok.length > 1) {
+            const d = parseDateWord(tok.slice(1))
+            if (d) {
+              out.start = d
+              continue
+            }
+          }
+          if (tok[0] === "#" && tok.length > 1) {
+            const col = COLUMNS.find((c) => c.key.startsWith(tok.slice(1).toLowerCase())) // "#do" -> doing? first match wins
+            if (col) {
+              out.status = col.key
+              continue
+            }
+          }
+          words.push(tok)
+        }
+        out.title = words.join(" ")
+        // Fill in / fix dates so the Gantt always has a valid start (and due >= start)
+        const t = toISO(today())
+        if (!out.start) out.start = out.due && out.due < t ? out.due : t
+        if (out.due && out.due < out.start) out.due = out.start
+        return out
+      }
+
+      /* =====================================================================
+   4. ACTIONS  (every one mutates state -> save() -> render())
+   NEXTJS: these become reducer actions or server actions.
+   ===================================================================== */
+      function addProject(name) {
+        const p = { id: uid(), name, tasks: [] }
+        state.projects.push(p)
+        state.activeId = p.id
+        save()
+        render()
+      }
+      function deleteProject(id) {
+        state.projects = state.projects.filter((p) => p.id !== id)
+        if (state.activeId === id) state.activeId = state.projects[0]?.id ?? null
+        save()
+        render()
+      }
+      function addTask(parsed) {
+        activeProject().tasks.push({
+          id: uid(),
+          title: parsed.title,
+          status: parsed.status,
+          priority: parsed.priority,
+          start: parsed.start,
+          due: parsed.due,
+        })
+        save()
+        render()
+      }
+      function setTaskStatus(taskId, status) {
+        const t = activeProject().tasks.find((t) => t.id === taskId)
+        if (t && t.status !== status) {
+          t.status = status
+          save()
+          render()
+        }
+      }
+      function deleteTask(taskId) {
+        const p = activeProject()
+        p.tasks = p.tasks.filter((t) => t.id !== taskId)
+        save()
+        render()
+      }
+
+      /* =====================================================================
+   5. RENDERING
+   Plain string templates -> innerHTML. NEXTJS: each function below
+   becomes a component (ProjectList, Gantt, Board, TaskCard).
+   ===================================================================== */
+      function render() {
+        renderSidebar()
+        const p = activeProject()
+        $("project-body").hidden = !p
+        $("quick-wrap").hidden = !p
+        $("preview").hidden = !p
+        $("empty-state").hidden = !!p
+        $("project-title").textContent = p ? p.name : ""
+        if (p) {
+          renderGantt(p)
+          renderBoard(p)
+        }
+      }
+
+      function renderSidebar() {
+        $("project-list").innerHTML = state.projects
+          .map(
+            (p) => `
+    <div class="project ${p.id === state.activeId ? "active" : ""}" data-action="select-project" data-id="${p.id}">
+      <span class="name">${esc(p.name)}</span>
+      <span class="count">${p.tasks.filter((t) => t.status !== "done").length || ""}</span>
+      <button class="del" data-action="delete-project" data-id="${p.id}" aria-label="Delete project">&times;</button>
+    </div>`,
+          )
+          .join("")
+      }
+
+      /* ---------- Gantt ----------
+   One grid per row. Column 1 = task name, columns 2..N+1 = days.
+   A bar is a div placed in the same grid row, spanning start..end columns. */
+      function renderGantt(p) {
+        const winStart = addDays(today(), ganttOffset * 7 - 3) // show 3 days of history before today
+        const days = Array.from({ length: GANTT_DAYS }, (_, i) => addDays(winStart, i))
+        const todayISO = toISO(today())
+        const dayClass = (d) =>
+          toISO(d) === todayISO ? "today" : d.getDay() % 6 === 0 ? "weekend" : ""
+
+        const header = `
+    <div class="g-row g-head" style="--days:${GANTT_DAYS}">
+      <div class="g-label">${fmtShort(toISO(days[0]))} – ${fmtShort(toISO(days[days.length - 1]))}</div>
+      ${days.map((d) => `<div class="g-day ${dayClass(d)}"><b>${d.getDate()}</b>${d.toLocaleDateString(undefined, { weekday: "narrow" })}</div>`).join("")}
+    </div>`
+
+        const rows = p.tasks
+          .map((t) => {
+            // Convert dates to column indexes inside the visible window, then clamp to it
+            const s = diffDays(winStart, fromISO(t.start))
+            const e = diffDays(winStart, fromISO(t.due || t.start))
+            const cs = Math.max(s, 0),
+              ce = Math.min(e, GANTT_DAYS - 1)
+            const bar =
+              ce >= cs // skip the bar if the task is fully outside the window
+                ? `<div class="g-bar ${t.status === "done" ? "done" : ""}" title="${esc(t.title)}"
+              style="grid-column:${cs + 2} / ${ce + 3};background:var(--p${t.priority})"></div>`
+                : ""
+            return `
+      <div class="g-row" style="--days:${GANTT_DAYS}">
+        <div class="g-label" title="${esc(t.title)}">${esc(t.title)}</div>
+        ${days.map((d) => `<div class="g-cell ${dayClass(d)}"></div>`).join("")}
+        ${bar}
+      </div>`
+          })
+          .join("")
+
+        $("gantt").innerHTML =
+          header + (rows || `<div class="empty" style="padding:16px 10px">No tasks yet.</div>`)
+      }
+
+      /* ---------- Kanban board ---------- */
+      function renderBoard(p) {
+        $("board").style.setProperty("--cols", COLUMNS.length)
+        $("board").innerHTML = COLUMNS.map((c, i) => {
+          const tasks = p.tasks.filter((t) => t.status === c.key)
+          return `
+      <div class="col" data-col="${c.key}">
+        <h3>${c.label}<span>${tasks.length}</span></h3>
+        ${tasks.map((t) => cardHTML(t, i)).join("")}
+      </div>`
+        }).join("")
+      }
+
+      function cardHTML(t, colIndex) {
+        const range =
+          t.due && t.due !== t.start
+            ? `${fmtShort(t.start)} → ${fmtShort(t.due)}`
+            : fmtShort(t.start)
+        const overdue = t.due && t.status !== "done" && t.due < toISO(today())
+        return `
+    <div class="card p${t.priority} ${t.status === "done" ? "done" : ""}" draggable="true" data-task="${t.id}">
+      <div class="title">${esc(t.title)}</div>
+      <div class="meta">
+        <span style="${overdue ? "color:var(--p1)" : ""}">${range}</span>
+        <span class="spacer"></span>
+        ${colIndex > 0 ? `<button class="act" data-action="move" data-dir="-1" data-id="${t.id}" aria-label="Move left">&lsaquo;</button>` : ""}
+        ${colIndex < COLUMNS.length - 1 ? `<button class="act" data-action="move" data-dir="1" data-id="${t.id}" aria-label="Move right">&rsaquo;</button>` : ""}
+        <button class="act" data-action="delete-task" data-id="${t.id}" aria-label="Delete task">&times;</button>
+      </div>
+    </div>`
+      }
+
+      /* =====================================================================
+   6. EVENTS
+   One delegated click handler instead of many listeners.
+   NEXTJS: replace with onClick props.
+   ===================================================================== */
+      document.addEventListener("click", (e) => {
+        const el = e.target.closest("[data-action]")
+        if (!el) return
+        const { action, id, dir } = el.dataset
+        e.stopPropagation()
+        if (action === "select-project") {
+          state.activeId = id
+          save()
+          render()
+        } else if (action === "delete-project") {
+          const p = state.projects.find((p) => p.id === id)
+          if (confirm(`Delete "${p.name}" and all its tasks?`)) deleteProject(id)
+        } else if (action === "delete-task") deleteTask(id)
+        else if (action === "move") {
+          const t = activeProject().tasks.find((t) => t.id === id)
+          const i = COLUMNS.findIndex((c) => c.key === t.status) + Number(dir)
+          if (COLUMNS[i]) setTaskStatus(id, COLUMNS[i].key)
+        } else if (action === "gantt-prev") {
+          ganttOffset--
+          render()
+        } else if (action === "gantt-next") {
+          ganttOffset++
+          render()
+        } else if (action === "gantt-today") {
+          ganttOffset = 0
+          render()
+        }
+      })
+
+      /* ---------- project input ---------- */
+      $("project-input").addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && e.target.value.trim()) {
+          addProject(e.target.value.trim())
+          e.target.value = ""
+        }
+      })
+
+      /* ---------- quick-add input: live preview chips + Enter to submit ---------- */
+      $("quick-input").addEventListener("input", (e) => {
+        const v = e.target.value.trim()
+        if (!v) {
+          $("preview").innerHTML = ""
+          return
+        }
+        const r = parseQuick(v)
+        const names = { 1: "High", 2: "Medium", 3: "Low", 4: "No priority" }
+        $("preview").innerHTML = [
+          `Priority: ${names[r.priority]}`,
+          `Start: ${fmtShort(r.start)}`,
+          r.due ? `Due: ${fmtShort(r.due)}` : "",
+          `Column: ${COLUMNS.find((c) => c.key === r.status).label}`,
+        ]
+          .filter(Boolean)
+          .map((s) => `<span class="chip">${s}</span>`)
+          .join("")
+      })
+      $("quick-input").addEventListener("keydown", (e) => {
+        if (e.key !== "Enter") return
+        const r = parseQuick(e.target.value)
+        if (!r.title) return // ignore empty titles
+        addTask(r)
+        e.target.value = ""
+        $("preview").innerHTML = ""
+      })
+
+      /* ---------- global shortcuts (ignored while typing in an input) ---------- */
+      document.addEventListener("keydown", (e) => {
+        const typing = e.target.matches("input, textarea")
+        if (e.key === "Escape" && typing) {
+          e.target.blur()
+          return
+        }
+        if (typing || e.metaKey || e.ctrlKey || e.altKey) return
+        if (e.key === "q" && activeProject()) {
+          e.preventDefault()
+          $("quick-input").focus()
+        }
+        if (e.key === "p") {
+          e.preventDefault()
+          $("project-input").focus()
+        }
+      })
+
+      /* ---------- drag & drop between columns (native HTML5 DnD) ----------
+   NEXTJS: use @dnd-kit/core if you want touch support + animations. */
+      let dragId = null
+      document.addEventListener("dragstart", (e) => {
+        const card = e.target.closest?.(".card")
+        if (!card) return
+        dragId = card.dataset.task
+        e.dataTransfer.effectAllowed = "move"
+        e.dataTransfer.setData("text/plain", dragId) // Firefox needs data set to start a drag
+        card.classList.add("dragging")
+      })
+      document.addEventListener("dragend", () => {
+        dragId = null
+        document
+          .querySelectorAll(".dragging, .over")
+          .forEach((el) => el.classList.remove("dragging", "over"))
+      })
+      document.addEventListener("dragover", (e) => {
+        const col = e.target.closest?.(".col")
+        if (!col || !dragId) return
+        e.preventDefault() // required to allow a drop
+        document
+          .querySelectorAll(".col.over")
+          .forEach((el) => el !== col && el.classList.remove("over"))
+        col.classList.add("over")
+      })
+      document.addEventListener("drop", (e) => {
+        const col = e.target.closest?.(".col")
+        if (!col || !dragId) return
+        e.preventDefault()
+        setTaskStatus(dragId, col.dataset.col)
+      })
+
+      /* ============ INIT ============ */
+      render()
+    </script>
+  </body>
+</html>

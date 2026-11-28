@@ -1,0 +1,12 @@
+node_modules
+.next
+out
+build
+coverage
+pnpm-lock.yaml
+next-env.d.ts
+public
+
+# Installed components are vendored as shipped.
+components/ui
+components/reui
