@@ -1,3 +1,8 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+# Optional: Keep shared tooling dependencies consistent.
+catalog:
+  react: ^19.3.0
+  react-dom: ^19.3.0
