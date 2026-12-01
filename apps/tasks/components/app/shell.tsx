@@ -12,6 +12,7 @@ import {
   PencilEdit01Icon,
   DragDropVerticalIcon,
   SparklesIcon,
+  HistoryIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
@@ -81,6 +82,10 @@ import {
   useProjects,
   getTodayTasks,
   loadLocalTestProjects,
+  undo,
+  redo,
+  undoTo,
+  useTaskHistory,
 } from "@/lib/tasks"
 import { useTodayISO } from "@/hooks/use-today-iso"
 import { MobileDock } from "@/components/app/mobile-dock"
@@ -159,6 +164,7 @@ export function AppShell({
   const router = useRouter()
   const pathname = usePathname()
   const projects = useProjects()
+  const history = useTaskHistory()
   const [profileName, setProfileName] = useState(testMode ? "Test mode" : "Account")
   const [addProjectOpen, setAddProjectOpen] = useState(false)
   const [newProject, setNewProject] = useState("")
@@ -184,6 +190,19 @@ export function AppShell({
   const today = useTodayISO()
   const todayTasks = getTodayTasks(projects, today)
   const projectBeingEdited = projects.find((p) => p.id === editingProjectId)
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "z") return
+      const target = event.target as HTMLElement | null
+      if (target?.closest("input, textarea, select, [contenteditable='true']")) return
+      event.preventDefault()
+      if (event.shiftKey) redo()
+      else undo()
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [])
 
   useEffect(() => {
     if (testMode) {
@@ -376,6 +395,37 @@ export function AppShell({
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               )}
+            </SidebarGroupContent>
+          </SidebarGroup>
+          <SidebarGroup>
+            <SidebarGroupLabel>History</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {history.entries.length === 0 ? (
+                  <li className="px-2 text-xs text-muted-foreground">No changes yet.</li>
+                ) : (
+                  history.entries.slice(0, 6).map((entry, index) => (
+                    <SidebarMenuItem key={entry.id}>
+                      <SidebarMenuButton
+                        type="button"
+                        aria-label={`Undo ${entry.label}`}
+                        onClick={() => undoTo(index)}
+                      >
+                        <HugeiconsIcon icon={HistoryIcon} aria-hidden="true" />
+                        <span className="truncate">{entry.label}</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ))
+                )}
+                {history.canRedo && (
+                  <SidebarMenuItem>
+                    <SidebarMenuButton type="button" aria-label="Redo last change" onClick={redo}>
+                      <HugeiconsIcon icon={HistoryIcon} aria-hidden="true" />
+                      <span>Redo</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                )}
+              </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
         </SidebarContent>

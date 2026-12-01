@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import {
   COLUMNS,
+  addTask,
   compareTasks,
   flattenTasks,
   fromISO,
@@ -12,10 +13,12 @@ import {
   isTaskDone,
   loadLocalTestProjects,
   notDoneColumnFor,
+  redo,
   renameProject,
   sortTaskTree,
   toISO,
   toggledStatusKey,
+  undo,
   type BoardColumn,
   type Project,
   type Task,
@@ -62,6 +65,20 @@ describe("compareTasks", () => {
       "Undated high",
     ])
   })
+
+  it("keeps overdue tasks above dated and undated tasks", () => {
+    const tasks = [
+      task({ title: "Later high", due: "2026-11-20", priority: 1 }),
+      task({ title: "Overdue low", due: "2026-11-11", priority: 3 }),
+      task({ title: "Today", due: "2026-11-13", priority: 2 }),
+    ]
+
+    expect(tasks.sort(compareTasks).map((item) => item.title)).toEqual([
+      "Overdue low",
+      "Today",
+      "Later high",
+    ])
+  })
 })
 
 describe("flattenTasks", () => {
@@ -87,6 +104,33 @@ describe("sortTaskTree", () => {
     expect(sorted.map((item) => item.title)).toEqual(["A", "B"])
     expect(sorted[0].subtasks?.map((item) => item.title)).toEqual(["A2", "A1"])
     expect(flattenTasks(sorted).map(({ task: item }) => item.title)).toEqual(["A", "A2", "A1", "B"])
+  })
+})
+
+describe("sortTaskTree with a sort key", () => {
+  it("sorts by priority with due/title tie-breaks and keeps subtasks nested", () => {
+    const child = task({ title: "Child", priority: 4, due: "2026-11-20" })
+    const high = task({ title: "High", priority: 1, due: "2026-11-19" })
+    const low = task({ title: "Low", priority: 3, due: "2026-11-12", subtasks: [child] })
+
+    const sorted = sortTaskTree([low, high], "priority")
+
+    expect(sorted.map((item) => item.title)).toEqual(["High", "Low"])
+    expect(sorted[1].subtasks?.[0].title).toBe("Child")
+  })
+
+  it("sorts by first label, unlabelled last, then priority", () => {
+    const tasks = [
+      task({ title: "No label", priority: 1 }),
+      task({ title: "Zebra", priority: 4, labels: ["zebra"] }),
+      task({ title: "Apple", priority: 3, labels: ["apple"] }),
+    ]
+
+    expect(sortTaskTree(tasks, "label").map((item) => item.title)).toEqual([
+      "Apple",
+      "Zebra",
+      "No label",
+    ])
   })
 })
 
@@ -224,6 +268,36 @@ describe("getTodayTaskTree", () => {
     expect(getTodayTaskTree([nested], "2026-11-13").map((item) => item.title)).toEqual([
       "Due child",
     ])
+  })
+})
+
+describe("undo and redo", () => {
+  it("restores the previous state and can redo the change", () => {
+    loadLocalTestProjects()
+    const projectId = getProjects()[0].id
+    const before = getProjects()[0].tasks.length
+
+    addTask(projectId, {
+      title: "Undo me",
+      priority: 4,
+      start: "2026-11-13",
+      due: null,
+      status: "todo",
+      labels: [],
+    })
+    expect(getProjects()[0].tasks).toHaveLength(before + 1)
+
+    expect(undo()).toBe(true)
+    expect(getProjects()[0].tasks).toHaveLength(before)
+
+    expect(redo()).toBe(true)
+    expect(getProjects()[0].tasks).toHaveLength(before + 1)
+  })
+
+  it("does nothing when there is no history", () => {
+    loadLocalTestProjects()
+    expect(undo()).toBe(false)
+    expect(redo()).toBe(false)
   })
 })
 

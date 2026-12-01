@@ -93,6 +93,10 @@ export function parseQuick(text: string, columns: readonly BoardColumn[] = COLUM
       out.priority = (match[1] ? +match[1] : 1) as Priority
       continue
     }
+    if ((match = token.match(/^p([1-4])$/i))) {
+      out.priority = +match[1] as Priority
+      continue
+    }
     if (token[0] === "@" && token.length > 1) {
       const date = parseDateWord(token.slice(1))
       if (date) {
@@ -140,6 +144,33 @@ export function compareTasks(a: Task, b: Task): number {
   )
 }
 
+/** Sort orders for task lists: due (default), priority-first, or label-first. */
+export type TaskSortKey = "due" | "priority" | "label"
+
+export function compareByLabel(a: Task, b: Task): number {
+  const aLabel = a.labels?.[0] ?? null
+  const bLabel = b.labels?.[0] ?? null
+  if (aLabel && bLabel && aLabel !== bLabel) return aLabel.localeCompare(bLabel)
+  if (!!aLabel !== !!bLabel) return aLabel ? -1 : 1
+  return a.priority - b.priority || compareTasks(a, b)
+}
+
+export function compareTasksSorted(a: Task, b: Task, sort: TaskSortKey): number {
+  if (sort === "priority") return a.priority - b.priority || compareTasks(a, b)
+  if (sort === "label") return compareByLabel(a, b)
+  return compareTasks(a, b)
+}
+
+export function sortTaskTree(tasks: Task[], sort: TaskSortKey = "due"): Task[] {
+  return [...tasks]
+    .sort((a, b) => compareTasksSorted(a, b, sort))
+    .map((task) =>
+      task.subtasks && task.subtasks.length > 0
+        ? { ...task, subtasks: sortTaskTree(task.subtasks, sort) }
+        : task,
+    )
+}
+
 export function collectLabels(tasks: Task[]): string[] {
   const labels = new Set<string>()
   function walk(items: Task[]) {
@@ -154,16 +185,6 @@ export function collectLabels(tasks: Task[]): string[] {
 
 export function flattenTasks(tasks: Task[], depth = 0): { task: Task; depth: number }[] {
   return tasks.flatMap((task) => [{ task, depth }, ...flattenTasks(task.subtasks ?? [], depth + 1)])
-}
-
-export function sortTaskTree(tasks: Task[]): Task[] {
-  return [...tasks]
-    .sort(compareTasks)
-    .map((task) =>
-      task.subtasks && task.subtasks.length > 0
-        ? { ...task, subtasks: sortTaskTree(task.subtasks) }
-        : task,
-    )
 }
 
 export function doneColumnFor(columns: BoardColumn[]): BoardColumn | undefined {

@@ -16,6 +16,20 @@
   }
 }
 
+:root {
+  --priority-high: var(--color-red-500);
+  --priority-medium: var(--color-amber-500);
+  --priority-low: var(--color-sky-500);
+  --priority-none: var(--color-zinc-500);
+}
+
+.dark {
+  --priority-high: var(--color-red-400);
+  --priority-medium: var(--color-amber-400);
+  --priority-low: var(--color-sky-400);
+  --priority-none: var(--color-zinc-400);
+}
+
 .priority-badge[data-priority="1"] {
   color: var(--priority-high);
   background-color: color-mix(in srgb, var(--priority-high) 14%, transparent);

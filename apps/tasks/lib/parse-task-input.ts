@@ -53,7 +53,7 @@ export function parseTaskInput(
   const labels: string[] = []
 
   if (!disabled.has("priority")) {
-    const priorityPattern = /(^|\s)(?:!!|!)([1-4])(?=\s|$)/g
+    const priorityPattern = /(^|\s)(?:!!|!|p)([1-4])(?=\s|$)/gi
     for (const match of text.matchAll(priorityPattern)) {
       const start = (match.index ?? 0) + match[1].length
       const tokenText = match[0].slice(match[1].length)

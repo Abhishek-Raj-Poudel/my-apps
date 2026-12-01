@@ -120,6 +120,9 @@ export function loadLocalTestProjects() {
   ownerId = null
   pendingWrites.length = 0
   revisions.clear()
+  undoStack.length = 0
+  redoStack.length = 0
+  refreshHistorySnapshot()
   setSyncStatus(null)
   try {
     const raw = localStorage.getItem(TEST_STORAGE_KEY)
@@ -149,10 +152,63 @@ let syncStatus = { error: null as string | null, conflict: false }
 const EMPTY_SYNC_STATUS = { error: null, conflict: false }
 let realtimeRefreshPending = false
 
+const HISTORY_LIMIT = 50
+interface HistoryRecord {
+  id: string
+  label: string
+  projects: Project[]
+}
+const undoStack: HistoryRecord[] = []
+const redoStack: HistoryRecord[] = []
+let recordingHistory = true
+export interface HistoryView {
+  entries: Array<{ id: string; label: string }>
+  canUndo: boolean
+  canRedo: boolean
+}
+const EMPTY_HISTORY: HistoryView = { entries: [], canUndo: false, canRedo: false }
+let historySnapshot: HistoryView = EMPTY_HISTORY
+
+function refreshHistorySnapshot() {
+  historySnapshot = {
+    entries: undoStack
+      .slice()
+      .reverse()
+      .map(({ id, label }) => ({ id, label })),
+    canUndo: undoStack.length > 0,
+    canRedo: redoStack.length > 0,
+  }
+}
+
+function countTasks(projects: Project[]): number {
+  let total = 0
+  const walk = (tasks: Task[]) => {
+    for (const task of tasks) {
+      total += 1
+      walk(task.subtasks ?? [])
+    }
+  }
+  for (const project of projects) walk(project.tasks)
+  return total
+}
+
+function describeChange(before: Project[], after: Project[]): string {
+  const beforeProjects = new Set(before.map((project) => project.id))
+  const afterProjects = new Set(after.map((project) => project.id))
+  if (afterProjects.size > beforeProjects.size) return "Added project"
+  if (afterProjects.size < beforeProjects.size) return "Deleted project"
+  const beforeTasks = countTasks(before)
+  const afterTasks = countTasks(after)
+  if (afterTasks > beforeTasks) return "Added task"
+  if (afterTasks < beforeTasks) return "Deleted task"
+  return "Updated task"
+}
+
 interface ProjectRow {
   id: string
   name: string
   is_default: boolean
+  archived: boolean | null
   sort_order: number
   revision: number
 }
@@ -333,7 +389,7 @@ function toProjectTree(
       id: row.id,
       name: row.name,
       isDefault: row.is_default,
-      archived: false,
+      archived: row.archived ?? false,
       columns: columns.length > 0 ? columns : [...COLUMNS],
       tasks: rootTasks.sort((a, b) => a.position - b.position).map(({ task }) => task),
     }
@@ -349,12 +405,18 @@ async function fetchProjectsFromSupabase(userId: string) {
   if (ownerChanged) {
     projects = NO_PROJECTS
     pendingWrites.length = 0
+    undoStack.length = 0
+    redoStack.length = 0
+    refreshHistorySnapshot()
     notify()
   }
   setSyncStatus(null)
 
   const [projectResult, columnResult, taskResult] = await Promise.all([
-    supabase.from("projects").select("id,name,is_default,sort_order,revision").order("sort_order"),
+    supabase
+      .from("projects")
+      .select("id,name,is_default,archived,sort_order,revision")
+      .order("sort_order"),
     supabase.from("project_columns").select("project_id,key,label,position"),
     supabase
       .from("tasks")
@@ -543,6 +605,17 @@ export function commit(next: Project[], preferredWriteOrder: string[] = []) {
     ...changedIds.filter((id) => !preferredWriteOrder.includes(id)),
   ]
 
+  if (recordingHistory && (removedIds.length > 0 || orderedChangedIds.length > 0)) {
+    undoStack.push({
+      id: crypto.randomUUID(),
+      label: describeChange(previous, next),
+      projects: structuredClone(previous),
+    })
+    if (undoStack.length > HISTORY_LIMIT) undoStack.shift()
+    redoStack.length = 0
+    refreshHistorySnapshot()
+  }
+
   projects = next
   notify()
 
@@ -580,4 +653,55 @@ export function commit(next: Project[], preferredWriteOrder: string[] = []) {
 
 export function useProjects(): Project[] {
   return useSyncExternalStore(subscribe, getProjects, () => NO_PROJECTS)
+}
+
+function applyHistorySnapshot(next: Project[]) {
+  recordingHistory = false
+  try {
+    commit(next)
+  } finally {
+    recordingHistory = true
+  }
+}
+
+export function undo(): boolean {
+  const record = undoStack.pop()
+  if (!record) return false
+  redoStack.push({
+    id: crypto.randomUUID(),
+    label: record.label,
+    projects: structuredClone(projects ?? NO_PROJECTS),
+  })
+  applyHistorySnapshot(record.projects)
+  refreshHistorySnapshot()
+  notify()
+  return true
+}
+
+export function redo(): boolean {
+  const record = redoStack.pop()
+  if (!record) return false
+  undoStack.push({
+    id: crypto.randomUUID(),
+    label: record.label,
+    projects: structuredClone(projects ?? NO_PROJECTS),
+  })
+  applyHistorySnapshot(record.projects)
+  refreshHistorySnapshot()
+  notify()
+  return true
+}
+
+/** Undo every change newer than the displayed history entry at `displayIndex`. */
+export function undoTo(displayIndex: number) {
+  const count = undoStack.length - displayIndex
+  for (let index = 0; index < count; index += 1) if (!undo()) break
+}
+
+export function useTaskHistory(): HistoryView {
+  return useSyncExternalStore(
+    subscribe,
+    () => historySnapshot,
+    () => EMPTY_HISTORY,
+  )
 }

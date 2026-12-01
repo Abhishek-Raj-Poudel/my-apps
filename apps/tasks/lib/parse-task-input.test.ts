@@ -44,6 +44,23 @@ describe("parseTaskInput", () => {
     expect(result.priority).toBeNull()
   })
 
+  it("parses p1..p4 priority tokens and masks them from the title", () => {
+    const high = parseTaskInput("Fix the login flow p1", referenceDate)
+
+    expect(high).toMatchObject({ title: "Fix the login flow", priority: 1 })
+    expect(high.tokens).toContainEqual({ type: "priority", start: 19, end: 21, value: "p1" })
+
+    const low = parseTaskInput("Write docs p3", referenceDate)
+
+    expect(low).toMatchObject({ title: "Write docs", priority: 3 })
+  })
+
+  it("parses an uppercase P2 priority token", () => {
+    const result = parseTaskInput("Ship the release P2", referenceDate)
+
+    expect(result).toMatchObject({ title: "Ship the release", priority: 2 })
+  })
+
   it("parses @+N as a date N days from the reference date", () => {
     const result = parseTaskInput("Pay rent @+5", referenceDate)
 

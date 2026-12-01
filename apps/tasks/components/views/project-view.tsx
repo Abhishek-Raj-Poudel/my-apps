@@ -1,10 +1,11 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 import {
   Add01Icon,
+  ArrowDown01Icon,
   Csv01Icon,
   File02Icon,
   More01Icon,
@@ -33,6 +34,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
@@ -51,6 +54,7 @@ import {
   retryPendingWrites,
   subscribeToProjectChanges,
   type Task,
+  type TaskSortKey,
 } from "@/lib/tasks"
 import { MobileAddTaskButton } from "@/components/app/mobile-dock"
 
@@ -58,6 +62,33 @@ const PROJECT_VIEWS = [
   { key: "list", label: "List" },
   { key: "board", label: "Timeline & Board" },
 ] as const
+
+// Sort preference is view-only: keep it in localStorage per project, never in
+// the task snapshot. useSyncExternalStore keeps it SSR-safe without an effect.
+const sortListeners = new Set<() => void>()
+const sortCache = new Map<string, TaskSortKey>()
+
+function sortSnapshot(projectId: string): TaskSortKey {
+  if (typeof window === "undefined") return "due"
+  let cached = sortCache.get(projectId)
+  if (cached === undefined) {
+    const stored = window.localStorage.getItem(`tasks.sort.${projectId}`)
+    cached = stored === "priority" || stored === "label" ? stored : "due"
+    sortCache.set(projectId, cached)
+  }
+  return cached
+}
+
+function subscribeSort(listener: () => void) {
+  sortListeners.add(listener)
+  return () => sortListeners.delete(listener)
+}
+
+function setSortPreference(projectId: string, key: TaskSortKey) {
+  sortCache.set(projectId, key)
+  if (typeof window !== "undefined") window.localStorage.setItem(`tasks.sort.${projectId}`, key)
+  for (const listener of sortListeners) listener()
+}
 
 function reportDroppedWrites() {
   if (typeof window === "undefined") return
@@ -94,6 +125,11 @@ export function ProjectView({
   const [cloudLoading, setCloudLoading] = useState(!testMode)
   const [cloudError, setCloudError] = useState<string | null>(null)
   const [projectView, setProjectView] = useState<(typeof PROJECT_VIEWS)[number]["key"]>("list")
+  const sortKey = useSyncExternalStore(
+    subscribeSort,
+    () => sortSnapshot(projectId),
+    () => "due" as TaskSortKey,
+  )
   const [addTaskOpen, setAddTaskOpen] = useState(false)
   const [brainDumpOpen, setBrainDumpOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
@@ -295,6 +331,26 @@ export function ProjectView({
             <HugeiconsIcon icon={Add01Icon} aria-hidden="true" />
             Add task
           </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <Button type="button" size="sm" variant="ghost" aria-label="Sort tasks">
+                  <HugeiconsIcon icon={ArrowDown01Icon} aria-hidden="true" />
+                  Sort: {sortKey === "due" ? "Due" : sortKey === "priority" ? "Priority" : "Label"}
+                </Button>
+              }
+            />
+            <DropdownMenuContent align="start">
+              <DropdownMenuRadioGroup
+                value={sortKey}
+                onValueChange={(value) => setSortPreference(projectId, value as TaskSortKey)}
+              >
+                <DropdownMenuRadioItem value="due">Due</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="priority">Priority</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="label">Label</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <div role="group" aria-label="Project view" className="ml-auto flex items-center gap-1">
             {PROJECT_VIEWS.map((view) => (
               <Button
@@ -313,6 +369,7 @@ export function ProjectView({
         {projectView === "list" || isMobile ? (
           <TaskList
             tasks={activeProject.tasks}
+            sortKey={sortKey}
             getColumns={() => activeProject.columns}
             onUpdate={(taskId, patch) => updateTask(activeProject.id, taskId, patch)}
             onEdit={openTask}

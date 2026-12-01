@@ -10,9 +10,12 @@ export {
   parseQuick,
   formatDue,
   compareTasks,
+  compareByLabel,
+  compareTasksSorted,
+  sortTaskTree,
+  type TaskSortKey,
   collectLabels,
   flattenTasks,
-  sortTaskTree,
   doneColumnFor,
   notDoneColumnFor,
   isStatusDone,
@@ -34,6 +37,11 @@ export {
   subscribeToProjectChanges,
   getProjects,
   useProjects,
+  undo,
+  redo,
+  undoTo,
+  useTaskHistory,
+  type HistoryView,
 } from "./store"
 
 export {

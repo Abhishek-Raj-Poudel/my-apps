@@ -184,7 +184,7 @@ export function TaskBoard({
   }
 
   return (
-    <div className="flex w-full min-w-0 flex-col gap-3">
+    <div className="flex w-full min-w-0 flex-row items-start gap-3">
       <Kanban
         value={columns}
         onValueChange={handleValueChange}
@@ -199,7 +199,7 @@ export function TaskBoard({
           )
         }}
         getItemValue={(task) => task.id}
-        className="w-full min-w-0"
+        className="min-w-0 flex-1"
       >
         <KanbanBoard className="flex w-full min-w-0 flex-row flex-nowrap items-start gap-3 overflow-x-auto pb-1">
           {boardColumns.map((column) => (
@@ -257,7 +257,12 @@ export function TaskBoard({
         </KanbanBoard>
         <KanbanOverlay className="bg-muted/10 rounded-md border-2 border-dashed" />
       </Kanban>
-      <form onSubmit={handleAddColumn} className="flex w-full flex-col items-center gap-2">
+      {/* The add-column control sits next to the columns row, as its own
+          column slot beside the horizontally scrolling board. */}
+      <form
+        onSubmit={handleAddColumn}
+        className="flex w-[280px] shrink-0 flex-col items-center gap-2"
+      >
         <Input
           value={newColumn}
           onChange={(event) => setNewColumn(event.target.value)}

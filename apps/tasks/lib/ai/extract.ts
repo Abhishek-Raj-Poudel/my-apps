@@ -196,7 +196,7 @@ function normalizeResponse(raw: unknown, aliases: AliasProject[]): BrainDumpResp
   throw new Error("The AI returned an unexpected response.")
 }
 
-async function requestCompletion(body: Record<string, unknown>): Promise<unknown> {
+async function requestCompletion(body: Record<string, unknown>, model?: string): Promise<unknown> {
   const baseUrl = (process.env.AI_BASE_URL || "https://api.openai.com/v1").replace(/\/+$/, "")
   const response = await fetch(`${baseUrl}/chat/completions`, {
     method: "POST",
@@ -204,7 +204,7 @@ async function requestCompletion(body: Record<string, unknown>): Promise<unknown
       "Content-Type": "application/json",
       Authorization: `Bearer ${process.env.AI_API_KEY}`,
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ ...body, model: model ?? (process.env.AI_MODEL || "gpt-4o-mini") }),
     signal: AbortSignal.timeout(30_000),
   })
   if (!response.ok) {
@@ -232,15 +232,39 @@ async function requestCompletion(body: Record<string, unknown>): Promise<unknown
 
 /** Extraction only: no database access, no writes, no client-supplied ids trusted. */
 export async function extractDraft(payload: BrainDumpRequest): Promise<BrainDumpResponse> {
-  const aliases = projectAliases(payload.projects)
   if (!process.env.AI_API_KEY) return mockExtract(payload)
 
+  const models = [process.env.AI_MODEL || "gpt-4o-mini", process.env.AI_FALLBACK_MODEL].filter(
+    (model, index, all) => Boolean(model) && all.indexOf(model) === index,
+  )
+  let lastError: unknown = null
+  for (let attempt = 0; attempt < models.length; attempt += 1) {
+    const model = models[attempt]
+    if (!model) break
+    try {
+      const result = await extractWithModel(payload, model)
+      return result
+    } catch (error) {
+      lastError = error
+      // A provider-side failure (e.g. 503) is worth one retry on the fallback model.
+      if (attempt < models.length - 1) continue
+      break
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("The AI request failed.")
+}
+
+async function extractWithModel(
+  payload: BrainDumpRequest,
+  model: string,
+): Promise<BrainDumpResponse> {
+  const aliases = projectAliases(payload.projects)
   const messages = [
     { role: "system", content: buildSystemPrompt() },
     { role: "user", content: buildUserPrompt(payload, aliases) },
   ]
   const common = {
-    model: process.env.AI_MODEL || "gpt-4o-mini",
+    model,
     messages,
     temperature: 0.2,
   }

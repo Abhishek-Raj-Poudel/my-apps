@@ -65,7 +65,14 @@ import {
   toggledStatusKey,
   type BoardColumn,
   type Task,
+  type TaskSortKey,
 } from "@/lib/tasks"
+
+/** Days from today until the end of the current week (Saturday). */
+function weekEndOffset() {
+  const today = new Date()
+  return (6 - today.getDay() + 7) % 7
+}
 
 function DateMenu({
   task,
@@ -309,6 +316,9 @@ function TaskActionsMenu({
             </ContextMenuItem>
             <ContextMenuItem onClick={() => setDue(addDays(new Date(), 7))}>
               Next week
+            </ContextMenuItem>
+            <ContextMenuItem onClick={() => setDue(addDays(new Date(), weekEndOffset()))}>
+              Week end
             </ContextMenuItem>
             <ContextMenuItem onClick={() => setDateDialogOpen(true)}>Pick a date…</ContextMenuItem>
             {task.due && (
@@ -719,6 +729,8 @@ interface TaskListProps {
   onEdit: (taskId: string, taskIds: string[]) => void
   onDelete?: (taskId: string) => void
   onAddTask: () => void
+  /** Sort order for the rendered task tree: due, priority or label. */
+  sortKey?: TaskSortKey
   /** Present in the Today view: show each task's project and allow moving it. */
   projectLabels?: {
     get: (task: Task) => { id: string; name: string } | undefined
@@ -740,10 +752,11 @@ export function TaskList({
   onEdit,
   onDelete,
   onAddTask,
+  sortKey,
   projectLabels,
   moveTargets,
 }: TaskListProps) {
-  const displayItems = flattenTasks(sortTaskTree(tasks ?? []))
+  const displayItems = flattenTasks(sortTaskTree(tasks ?? [], sortKey ?? "due"))
   const taskIds = displayItems.map((item) => item.task.id)
   const labelOptions = collectLabels(tasks ?? [])
   const activeItems = displayItems.filter(({ task }) => !isTaskDone(task, getColumns(task)))
