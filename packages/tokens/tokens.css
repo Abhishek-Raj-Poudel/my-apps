@@ -61,7 +61,8 @@
   --color-invert: var(--invert);
   --color-invert-foreground: var(--invert-foreground);
 
-  /* Radius */
+  /* Radius — all scales derive from the one --radius knob below. */
+  --radius-xs: calc(var(--radius) * 0.4);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -96,7 +97,11 @@
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
+  /* Global corner-radius knob: change this once to restyle every radius. */
+  --radius: 0;
+  /* Global button padding knob: one size for spacious, token-driven buttons. */
+  --button-padding-x: 0.875rem;
+  --button-padding-y: 0.625rem;
   --success: var(--color-emerald-500);
   --success-foreground: var(--color-emerald-900);
   --info: var(--color-violet-500);
@@ -105,6 +110,12 @@
   --warning-foreground: var(--color-yellow-900);
   --invert: var(--color-zinc-900);
   --invert-foreground: var(--color-zinc-50);
+}
+
+/* Shared Button padding — driven by the two knobs above in both apps. */
+[data-slot="button"]:not([data-button-size^="icon"]) {
+  padding-inline: var(--button-padding-x);
+  padding-block: var(--button-padding-y);
 }
 
 .dark {
@@ -132,7 +143,6 @@
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
   --success: var(--color-emerald-500);
   --success-foreground: var(--color-emerald-600);
   --info: var(--color-violet-500);
@@ -169,7 +179,6 @@
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
-    --radius: 0.625rem;
     --success: var(--color-emerald-500);
     --success-foreground: var(--color-emerald-600);
     --info: var(--color-violet-500);
