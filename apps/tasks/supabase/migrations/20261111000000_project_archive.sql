@@ -79,7 +79,7 @@ begin
       parent.depth + 1
     from task_tree as parent
     cross join lateral jsonb_array_elements(
-      coalesce(parent.task_data ->> 'subtasks', '[]'::jsonb)
+      coalesce(parent.task_data -> 'subtasks', '[]'::jsonb)
     ) with ordinality as child(value, ordinality)
   )
   insert into public.tasks (
