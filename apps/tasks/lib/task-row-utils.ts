@@ -122,8 +122,7 @@ export function getQuadrant(
 ): QuadrantKey {
   const urgent = isUrgent(task.due ?? null, today)
   const important = isImportant(task.priority)
-  const isP1 = task.priority === 1
-  if (isP1 && urgent) return "do-first"
+  if (important && urgent) return "do-first"
   if (important) return "schedule"
   if (urgent) return "quick-wins"
   return "later"
