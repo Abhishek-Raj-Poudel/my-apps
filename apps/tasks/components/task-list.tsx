@@ -15,6 +15,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 
 import { Badge } from "@/components/reui/badge"
 import { Frame, FrameHeader, FramePanel, FrameTitle } from "@/components/reui/frame"
+import { Card } from "@/components/ui/card"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import {
   ContextMenu,
@@ -34,7 +35,6 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuGroup,
-  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -50,12 +50,20 @@ import {
 } from "@/components/ui/dialog"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Calendar } from "@repo/ui/calendar"
-import { formatRelativeDate, relativeDateTone } from "@/lib/task-row-utils"
+import {
+  formatUrgencyLabel,
+  PRIORITY_FILL_COLORS,
+  QUADRANTS,
+  URGENCY_TIER_COLORS,
+  getQuadrant,
+  urgencyFor,
+} from "@/lib/task-row-utils"
 import {
   PRIORITY_COLORS,
   PRIORITY_LABELS,
   addDays,
   collectLabels,
+  compareTasks,
   flattenTasks,
   fromISO,
   isTaskDone,
@@ -82,8 +90,8 @@ function DateMenu({
   onUpdate: (patch: Partial<Omit<Task, "id">>) => void
 }) {
   const today = new Date()
-  const relative = formatRelativeDate(task.due)
-  const tone = relativeDateTone(task.due)
+  const label = formatUrgencyLabel(task.due, today) ?? "No date"
+  const urgencyColor = URGENCY_TIER_COLORS[urgencyFor(task.due, today)]
 
   function setISO(date: Date, clear = false) {
     const iso = clear ? null : toISO(date)
@@ -100,23 +108,15 @@ function DateMenu({
         render={
           <button
             type="button"
-            className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-muted text-xs hover:bg-accent"
-            aria-label={`Dates: ${relative ?? "none"}`}
+            className="flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs text-foreground"
+            style={{
+              borderColor: urgencyColor,
+              backgroundColor: `color-mix(in srgb, ${urgencyColor} 16%, transparent)`,
+            }}
+            aria-label={`Due: ${label}`}
           >
             <HugeiconsIcon icon={Calendar01Icon} aria-hidden="true" className="size-3" />
-            <span
-              className={
-                tone === "today"
-                  ? "text-green-600 dark:text-green-400"
-                  : tone === "tomorrow"
-                    ? "text-orange-500 dark:text-orange-400"
-                    : tone === "overdue"
-                      ? "text-destructive"
-                      : ""
-              }
-            >
-              {relative}
-            </span>
+            <span>{label}</span>
           </button>
         }
       />
@@ -172,7 +172,7 @@ function LabelMenu({
         render={
           <button
             type="button"
-            className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-muted text-xs text-muted-foreground hover:bg-accent"
+            className="flex items-center gap-1 rounded-full border border-border px-2.5 py-1 text-xs text-foreground"
             aria-label={`Edit label ${label}`}
           />
         }
@@ -418,6 +418,7 @@ function TaskRow({
   onUpdate,
   onEdit,
   onDelete,
+  className,
 }: {
   task: Task
   done: boolean
@@ -431,17 +432,18 @@ function TaskRow({
   onUpdate: (taskId: string, patch: Partial<Omit<Task, "id">>) => void
   onEdit: (taskId: string, taskIds: string[]) => void
   onDelete?: (taskId: string) => void
+  className?: string
 }) {
   const [deleteOpen, setDeleteOpen] = useState(false)
   const toggleComplete = () => {
     if (columns.length === 0) return
     onUpdate(task.id, { status: toggledStatusKey(task.status, columns) })
   }
-  const relative = formatRelativeDate(task.due)
   const labels = task.labels ?? []
   const shownLabels = labels.slice(0, 2)
   const overflow = labels.length - shownLabels.length
   const choices = [...new Set([...labelOptions, ...labels])].sort((a, b) => a.localeCompare(b))
+  const checkboxColor = PRIORITY_FILL_COLORS[task.priority] ?? PRIORITY_FILL_COLORS[4]
 
   const row = (
     <>
@@ -450,13 +452,16 @@ function TaskRow({
           type="button"
           aria-label={done ? `Mark "${task.title}" incomplete` : `Mark "${task.title}" complete`}
           onClick={toggleComplete}
-          className="flex size-5 shrink-0 items-center justify-center rounded-full border-2"
-          style={{ borderColor: PRIORITY_COLORS[task.priority] }}
+          className="flex size-[18px] shrink-0 items-center justify-center rounded-full border-[1.5px] bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          style={{
+            borderColor: checkboxColor,
+            backgroundColor: done ? checkboxColor : "transparent",
+          }}
         >
           <HugeiconsIcon
             icon={CheckIcon}
             className="size-3"
-            style={{ color: PRIORITY_COLORS[task.priority] }}
+            style={{ color: task.priority === 3 ? "#1a1a1a" : "#ffffff" }}
             aria-hidden="true"
           />
         </button>
@@ -470,8 +475,10 @@ function TaskRow({
                   done ? `Mark "${task.title}" incomplete` : `Mark "${task.title}" complete`
                 }
                 onClick={toggleComplete}
-                className="flex size-5 shrink-0 items-center justify-center rounded-full border-2"
-                style={{ borderColor: PRIORITY_COLORS[task.priority] }}
+                className="flex size-[18px] shrink-0 items-center justify-center rounded-full border-[1.5px] bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                style={{
+                  borderColor: PRIORITY_FILL_COLORS[task.priority] ?? PRIORITY_FILL_COLORS[4],
+                }}
               />
             }
             onPointerDown={(event) => {
@@ -513,73 +520,44 @@ function TaskRow({
         </DropdownMenu>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
         <button
           type="button"
-          className="min-w-0 w-full truncate text-left  font-medium hover:underline"
+          className={`min-w-0 grow basis-40 truncate text-left font-medium text-[15px] hover:underline ${done ? "line-through text-muted-foreground" : ""}`}
           onClick={() => onEdit(task.id, taskIds)}
         >
           {task.title}
         </button>
-        <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          {!done && task.status !== (columns[0]?.key ?? "todo") && (
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <button
-                    type="button"
-                    className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-muted text-xs text-muted-foreground hover:bg-accent"
-                    aria-label={`Change status for ${task.title}`}
-                  />
-                }
-              >
-                {columns.find((column) => column.key === task.status)?.label ?? task.status}
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {columns.map((column) => (
-                  <DropdownMenuItem
-                    key={column.key}
-                    onClick={() => onUpdate(task.id, { status: column.key })}
-                  >
-                    {column.label}
-                    {column.key === task.status && (
-                      <HugeiconsIcon icon={CheckIcon} aria-hidden="true" className="ml-auto" />
-                    )}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-          {!done && relative && (
-            <DateMenu task={task} onUpdate={(patch) => onUpdate(task.id, patch)} />
-          )}
-          {!done &&
-            shownLabels.map((label) => (
-              <LabelMenu
-                key={label}
-                label={label}
-                labels={labels}
-                options={choices}
-                onChange={(next) => onUpdate(task.id, { labels: next })}
-              />
-            ))}
-          {!done && overflow > 0 && <span>+{overflow}</span>}
-        </div>
+        {!done && task.due && (
+          <DateMenu task={task} onUpdate={(patch) => onUpdate(task.id, patch)} />
+        )}
+        {!done && project && projects.length > 0 && onMoveProject ? (
+          <ProjectMenu
+            projectName={project.name}
+            projects={projects}
+            value={project.id}
+            onMove={onMoveProject}
+          />
+        ) : !done && project ? (
+          <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+            <span aria-hidden="true">#</span>
+            {project.name}
+          </span>
+        ) : null}
+        {!done &&
+          shownLabels.map((label) => (
+            <LabelMenu
+              key={label}
+              label={label}
+              labels={labels}
+              options={choices}
+              onChange={(next) => onUpdate(task.id, { labels: next })}
+            />
+          ))}
+        {!done && overflow > 0 && (
+          <span className="text-xs text-muted-foreground">+{overflow}</span>
+        )}
       </div>
-
-      {!done && project && projects.length > 0 && onMoveProject ? (
-        <ProjectMenu
-          projectName={project.name}
-          projects={projects}
-          value={project.id}
-          onMove={onMoveProject}
-        />
-      ) : !done && project ? (
-        <span className="flex shrink-0 items-center gap-1 text-xs! text-muted-foreground">
-          <span aria-hidden="true">#</span>
-          {project.name}
-        </span>
-      ) : null}
     </>
   )
 
@@ -588,7 +566,13 @@ function TaskRow({
       <ContextMenu>
         <ContextMenuTrigger
           render={
-            <div className="group flex min-w-0 items-center gap-3 py-1.5 hover:bg-accent/40" />
+            <div
+              className={
+                className
+                  ? `group flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-2 hover:bg-accent/40 select-none ${className}`
+                  : "group flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-2 hover:bg-accent/40 select-none"
+              }
+            />
           }
         >
           {row}
@@ -763,7 +747,7 @@ export function TaskList({
   const completedItems = displayItems.filter(({ task }) => isTaskDone(task, getColumns(task)))
   const projects = projectLabels?.list ?? moveTargets?.projects ?? []
 
-  const renderTaskRow = (task: Task, done: boolean) => (
+  const renderTaskRow = (task: Task, done: boolean, className?: string) => (
     <TaskRow
       task={task}
       done={done}
@@ -783,6 +767,7 @@ export function TaskList({
       onUpdate={onUpdate}
       onEdit={onEdit}
       onDelete={onDelete}
+      className={className}
     />
   )
 
@@ -809,14 +794,63 @@ export function TaskList({
     )
   }
 
+  const today = new Date()
+  const openByQuadrant: Record<string, { task: Task; depth: number }[]> = {
+    "do-first": [],
+    schedule: [],
+    "quick-wins": [],
+    later: [],
+  }
+  for (const item of activeItems) {
+    openByQuadrant[getQuadrant(item.task, today)].push(item)
+  }
+
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
+    <div className="mx-auto container w-[90%] flex flex-col gap-4">
       {activeItems.length > 0 && (
-        <Frame spacing="default" className="w-full p-0 rounded-none lg:rounded-xl border-none">
-          <FramePanel className="flex flex-col gap-2 rounded-none lg:rounded-xl border-none">
-            {renderRows(activeItems, false)}
-          </FramePanel>
-        </Frame>
+        <div className="grid w-full grid-cols-1 gap-4 min-[760px]:grid-cols-2">
+          {QUADRANTS.map((quadrant) => {
+            const items = [...openByQuadrant[quadrant.key]].sort((a, b) =>
+              compareTasks(a.task, b.task),
+            )
+            const nodes = buildTaskTree(items)
+            return (
+              <Card key={quadrant.key} className="gap-0 rounded-[12px] px-4 py-4 shadow-none">
+                <header className="flex items-center justify-between gap-2">
+                  <div className="flex flex-col">
+                    <h2 className="text-sm font-medium">{quadrant.name}</h2>
+                    <p className="text-xs text-muted-foreground">{quadrant.subtitle}</p>
+                  </div>
+                  <span className="text-xs text-muted-foreground">{items.length}</span>
+                </header>
+                <div className="mt-3 flex flex-col">
+                  {items.length === 0 ? (
+                    <p className="py-6 text-center text-sm text-muted-foreground">Nothing here</p>
+                  ) : (
+                    nodes.map((node, index) => (
+                      <TaskTreeItem
+                        key={node.task.id}
+                        node={node}
+                        depth={0}
+                        renderRow={(task) =>
+                          renderTaskRow(
+                            task,
+                            false,
+                            node.children.length > 0
+                              ? undefined
+                              : index === 0
+                                ? undefined
+                                : "border-b border-border",
+                          )
+                        }
+                      />
+                    ))
+                  )}
+                </div>
+              </Card>
+            )
+          })}
+        </div>
       )}
 
       {completedItems.length > 0 && (
