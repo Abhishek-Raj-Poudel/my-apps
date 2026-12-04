@@ -89,11 +89,11 @@ export function formatUrgencyLabel(iso: string | null, today: Date = new Date())
   return `by ${base}${year}`
 }
 
-/** Urgent means the end date is overdue or today (diff <= 0). */
+/** Urgent means the end date is overdue, today, or tomorrow (diff <= 1). */
 export function isUrgent(due: string | null, today: Date = new Date()): boolean {
   const diff = daysUntil(due, today)
   if (diff === null) return false
-  return diff <= 0
+  return diff <= 1
 }
 
 /** Important means priority P1 or P2. */
@@ -110,9 +110,9 @@ export interface Quadrant {
 }
 
 export const QUADRANTS: Quadrant[] = [
-  { key: "do-first", name: "Do first", subtitle: "Important and urgent" },
+  { key: "do-first", name: "Do First", subtitle: "Important and urgent" },
   { key: "schedule", name: "Schedule", subtitle: "Important, not urgent" },
-  { key: "quick-wins", name: "Quick wins", subtitle: "Not important, urgent" },
+  { key: "quick-wins", name: "Quick Wins", subtitle: "Not important, urgent" },
   { key: "later", name: "Later", subtitle: "Not important, not urgent" },
 ]
 
@@ -120,10 +120,11 @@ export function getQuadrant(
   task: { priority?: number | null; due?: string | null },
   today: Date = new Date(),
 ): QuadrantKey {
-  const important = isImportant(task.priority)
   const urgent = isUrgent(task.due ?? null, today)
-  if (important && urgent) return "do-first"
-  if (important && !urgent) return "schedule"
-  if (!important && urgent) return "quick-wins"
+  const important = isImportant(task.priority)
+  const isP1 = task.priority === 1
+  if (isP1 && urgent) return "do-first"
+  if (important) return "schedule"
+  if (urgent) return "quick-wins"
   return "later"
 }
