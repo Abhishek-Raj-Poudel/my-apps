@@ -98,7 +98,7 @@
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   /* Global corner-radius knob: change this once to restyle every radius. */
-  --radius: 0;
+  --radius: 0.875rem;
   /* Global button padding knob: one size for spacious, token-driven buttons. */
   --button-padding-x: 0.875rem;
   --button-padding-y: 0.625rem;
