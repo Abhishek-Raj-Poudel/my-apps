@@ -154,4 +154,45 @@ describe("sync conflict handling", () => {
     const ids = mocks.rpc.mock.calls.map(([, args]) => (args as Required<RpcArgs>).p_project.id)
     expect(ids).toEqual([workId, inboxId])
   })
+
+  it("skips redundant Supabase fetches in reloadProjectsFromSupabase once loaded", async () => {
+    const { loadProjectsFromSupabase, reloadProjectsFromSupabase } = await import("./tasks")
+    mocks.rpc.mockResolvedValue({ data: 1, error: null })
+    await loadProjectsFromSupabase("user-1")
+
+    mocks.rpc.mockClear()
+    mocks.failSelect = true
+    // Should resolve immediately from memory without querying Supabase again.
+    await expect(reloadProjectsFromSupabase("user-1")).resolves.toBeUndefined()
+  })
+
+  it("coalesces queued writes for the same project while a write is in flight", async () => {
+    const { addTask, getProjects, loadProjectsFromSupabase } = await import("./tasks")
+    mocks.rpc.mockResolvedValue({ data: 1, error: null })
+    await loadProjectsFromSupabase("user-1")
+
+    const inboxId = getProjects()[0].id
+    let resolveFirst!: (value: { data: number; error: null }) => void
+    mocks.rpc.mockClear()
+    mocks.rpc.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirst = resolve
+        }),
+    )
+    mocks.rpc.mockResolvedValue({ data: 3, error: null })
+
+    // First write starts immediately; next three are queued for the same project and coalesce to one.
+    addTask(inboxId, { title: "One", priority: 4, start: "2026-11-15", due: null, status: "todo" })
+    addTask(inboxId, { title: "Two", priority: 4, start: "2026-11-15", due: null, status: "todo" })
+    addTask(inboxId, { title: "Three", priority: 4, start: "2026-11-15", due: null, status: "todo" })
+    addTask(inboxId, { title: "Four", priority: 4, start: "2026-11-15", due: null, status: "todo" })
+
+    await vi.waitFor(() => expect(mocks.rpc).toHaveBeenCalledTimes(1))
+    resolveFirst({ data: 2, error: null })
+
+    await vi.waitFor(() => expect(mocks.rpc).toHaveBeenCalledTimes(2))
+    await settle()
+    expect(mocks.rpc).toHaveBeenCalledTimes(2)
+  })
 })

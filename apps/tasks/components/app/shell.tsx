@@ -79,6 +79,8 @@ import {
   reloadProjectsFromSupabase,
   renameProject,
   reorderProjects,
+  retryPendingWrites,
+  subscribeToProjectChanges,
   useProjects,
   getTodayTasks,
   loadLocalTestProjects,
@@ -210,6 +212,15 @@ export function AppShell({
       return
     }
     void reloadProjectsFromSupabase(userId)
+    const unsubscribe = subscribeToProjectChanges(userId)
+    function onOnline() {
+      retryPendingWrites(userId)
+    }
+    window.addEventListener("online", onOnline)
+    return () => {
+      unsubscribe()
+      window.removeEventListener("online", onOnline)
+    }
   }, [testMode, userId])
 
   useEffect(() => {

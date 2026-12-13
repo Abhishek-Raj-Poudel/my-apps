@@ -12,9 +12,10 @@ import { Button } from "@repo/ui/button"
 import {
   deleteTask,
   duplicateTask,
+  getProjects,
   moveTask,
+  loadProjectsFromSupabase,
   reloadProjectsFromSupabase,
-  subscribeToProjectChanges,
   updateTask,
   useProjects,
   useSyncStatus,
@@ -51,7 +52,7 @@ export function TodayView({ userId, testMode = false }: { userId: string; testMo
   const editingTaskId = searchParams.get("task")
   const projects = useProjects()
   const syncStatus = useSyncStatus()
-  const [cloudLoading, setCloudLoading] = useState(!testMode)
+  const [cloudLoading, setCloudLoading] = useState(!testMode && getProjects().length === 0)
   const [cloudError, setCloudError] = useState<string | null>(null)
   const [addTaskOpen, setAddTaskOpen] = useState(false)
   const [navigationTaskIds, setNavigationTaskIds] = useState<string[]>([])
@@ -60,7 +61,7 @@ export function TodayView({ userId, testMode = false }: { userId: string; testMo
   const refreshCloud = useCallback(async () => {
     if (testMode) return
     try {
-      await reloadProjectsFromSupabase(userId)
+      await loadProjectsFromSupabase(userId)
       setCloudError(null)
       reportDroppedWrites()
     } catch (error) {
@@ -85,15 +86,15 @@ export function TodayView({ userId, testMode = false }: { userId: string; testMo
       })
       .catch((error: unknown) => {
         if (!current) return
-        setCloudError(error instanceof Error ? error.message : "Could not load your projects.")
+        if (getProjects().length === 0) {
+          setCloudError(error instanceof Error ? error.message : "Could not load your projects.")
+        }
         setCloudLoading(false)
       })
     return () => {
       current = false
     }
   }, [testMode, userId])
-
-  useEffect(() => (testMode ? undefined : subscribeToProjectChanges(userId)), [testMode, userId])
 
   useEffect(() => {
     if (!syncStatus.error) {

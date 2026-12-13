@@ -3,6 +3,7 @@ import "./globals.css"
 import { cn } from "@/lib/utils"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { Toaster } from "sonner"
+import { SwRegister } from "@/components/sw-register"
 
 export const metadata: Metadata = {
   title: "Tasks",
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <TooltipProvider>
           {children}
           <Toaster position="bottom-right" />
+          <SwRegister />
         </TooltipProvider>
       </body>
     </html>

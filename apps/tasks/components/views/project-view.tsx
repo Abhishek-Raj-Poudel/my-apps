@@ -43,16 +43,17 @@ import {
   addBoardColumn,
   deleteTask,
   duplicateTask,
+  getProjects,
   moveTask,
   removeBoardColumn,
   reorderBoardColumns,
+  loadProjectsFromSupabase,
   reloadProjectsFromSupabase,
   updateTask,
   useProjects,
   useSyncStatus,
   loadLocalTestProjects,
   retryPendingWrites,
-  subscribeToProjectChanges,
   type Task,
   type TaskSortKey,
 } from "@/lib/tasks"
@@ -122,7 +123,7 @@ export function ProjectView({
   const editingTaskId = searchParams.get("task")
   const projects = useProjects()
   const syncStatus = useSyncStatus()
-  const [cloudLoading, setCloudLoading] = useState(!testMode)
+  const [cloudLoading, setCloudLoading] = useState(!testMode && getProjects().length === 0)
   const [cloudError, setCloudError] = useState<string | null>(null)
   const [projectView, setProjectView] = useState<(typeof PROJECT_VIEWS)[number]["key"]>("list")
   const sortKey = useSyncExternalStore(
@@ -149,7 +150,7 @@ export function ProjectView({
   const refreshCloud = useCallback(async () => {
     if (testMode) return
     try {
-      await reloadProjectsFromSupabase(userId)
+      await loadProjectsFromSupabase(userId)
       setCloudError(null)
       reportDroppedWrites()
     } catch (error) {
@@ -174,15 +175,15 @@ export function ProjectView({
       })
       .catch((error: unknown) => {
         if (!current) return
-        setCloudError(error instanceof Error ? error.message : "Could not load your projects.")
+        if (getProjects().length === 0) {
+          setCloudError(error instanceof Error ? error.message : "Could not load your projects.")
+        }
         setCloudLoading(false)
       })
     return () => {
       current = false
     }
   }, [testMode, userId])
-
-  useEffect(() => (testMode ? undefined : subscribeToProjectChanges(userId)), [testMode, userId])
 
   useEffect(() => {
     if (!syncStatus.error) {

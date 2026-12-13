@@ -1,0 +1,15 @@
+"use client"
+
+import { useEffect } from "react"
+
+export function SwRegister() {
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "production") return
+    if (!("serviceWorker" in navigator)) return
+    void navigator.serviceWorker.register("/sw.js").catch(() => {
+      // Ignore registration failures in unsupported environments.
+    })
+  }, [])
+
+  return null
+}

@@ -141,8 +141,9 @@ const NO_PROJECTS: Project[] = []
 let projects: Project[] | null = null
 const listeners = new Set<() => void>()
 let ownerId: string | null = null
+let loadedForUser: string | null = null
 const revisions = new Map<string, number>()
-const pendingWrites: Array<{ label: string; run: () => Promise<void> }> = []
+const pendingWrites: Array<{ label: string; coalesceKey?: string; run: () => Promise<void> }> = []
 let writesRunning = false
 const RETRY_BASE_DELAY = 2000
 const RETRY_MAX_DELAY = 30_000
@@ -150,7 +151,58 @@ let retryTimer: ReturnType<typeof setTimeout> | null = null
 let retryDelay = RETRY_BASE_DELAY
 let syncStatus = { error: null as string | null, conflict: false }
 const EMPTY_SYNC_STATUS = { error: null, conflict: false }
-let realtimeRefreshPending = false
+const pendingRealtimeRevisions = new Map<string, number>()
+let pendingRealtimeForce = false
+
+function cacheKey(userId: string) {
+  return "tasks.projects.cache." + userId
+}
+
+function saveProjectsCache(userId: string, nextProjects: Project[]) {
+  if (typeof window === "undefined" || localOnlyMode) return
+  try {
+    const cachedRevisions: Record<string, number> = {}
+    for (const project of nextProjects) {
+      const rev = revisions.get(project.id)
+      if (typeof rev === "number") cachedRevisions[project.id] = rev
+    }
+    window.localStorage.setItem(
+      cacheKey(userId),
+      JSON.stringify({ projects: nextProjects, revisions: cachedRevisions }),
+    )
+  } catch {
+    // Ignore storage quota or private browsing errors.
+  }
+}
+
+function hydrateFromCache(userId: string): boolean {
+  if (typeof window === "undefined" || localOnlyMode) return false
+  if (ownerId === userId && projects !== null && projects.length > 0) return true
+  try {
+    const raw = window.localStorage.getItem(cacheKey(userId))
+    if (!raw) return false
+    const parsed = JSON.parse(raw) as {
+      projects?: unknown
+      revisions?: Record<string, unknown>
+    }
+    if (!Array.isArray(parsed.projects)) return false
+    const cached = parsed.projects
+      .map(normalizeProject)
+      .filter((project): project is Project => project !== null)
+    if (cached.length === 0) return false
+    ownerId = userId
+    projects = cached
+    if (parsed.revisions && typeof parsed.revisions === "object") {
+      for (const [id, rev] of Object.entries(parsed.revisions)) {
+        if (typeof rev === "number" && Number.isFinite(rev)) revisions.set(id, rev)
+      }
+    }
+    notify()
+    return true
+  } catch {
+    return false
+  }
+}
 
 const HISTORY_LIMIT = 50
 interface HistoryRecord {
@@ -307,10 +359,18 @@ async function flushWrites() {
       true,
     )
   }
-  if (pendingWrites.length === 0 && realtimeRefreshPending && ownerId) {
+  if (
+    pendingWrites.length === 0 &&
+    ownerId &&
+    (pendingRealtimeForce || hasNewerRevision(pendingRealtimeRevisions, revisions))
+  ) {
     const userId = ownerId
-    realtimeRefreshPending = false
+    pendingRealtimeRevisions.clear()
+    pendingRealtimeForce = false
     void refreshProjectsFromRealtime(userId)
+  } else if (pendingWrites.length === 0) {
+    pendingRealtimeRevisions.clear()
+    pendingRealtimeForce = false
   }
 }
 
@@ -327,8 +387,19 @@ function scheduleRetry() {
   }, retryDelay)
 }
 
-export function enqueueWrite(label: string, run: () => Promise<void>) {
-  pendingWrites.push({ label, run })
+export function enqueueWrite(label: string, run: () => Promise<void>, coalesceKey?: string) {
+  if (coalesceKey) {
+    // Replace any queued (not yet running at index 0) write for the same key.
+    const queuedIndex = pendingWrites.findIndex(
+      (item, index) => index > 0 && item.coalesceKey === coalesceKey,
+    )
+    if (queuedIndex !== -1) {
+      pendingWrites[queuedIndex] = { label, coalesceKey, run }
+      void flushWrites()
+      return
+    }
+  }
+  pendingWrites.push({ label, coalesceKey, run })
   void flushWrites()
 }
 
@@ -401,14 +472,17 @@ let activeLoad: { userId: string; promise: Promise<void> } | null = null
 async function fetchProjectsFromSupabase(userId: string) {
   const supabase = createClient()
   const ownerChanged = ownerId !== userId
+  const hadCache = hydrateFromCache(userId)
   ownerId = userId
   if (ownerChanged) {
-    projects = NO_PROJECTS
     pendingWrites.length = 0
     undoStack.length = 0
     redoStack.length = 0
     refreshHistorySnapshot()
-    notify()
+    if (!hadCache) {
+      projects = NO_PROJECTS
+      notify()
+    }
   }
   setSyncStatus(null)
 
@@ -427,7 +501,9 @@ async function fetchProjectsFromSupabase(userId: string) {
   if (projectResult.error) throw projectResult.error
   if (columnResult.error) throw columnResult.error
   if (taskResult.error) throw taskResult.error
-  realtimeRefreshPending = false
+  pendingRealtimeRevisions.clear()
+  pendingRealtimeForce = false
+  loadedForUser = userId
 
   const projectRows = (projectResult.data ?? []) as ProjectRow[]
   const migrationMarker = "tasks.projects.migration." + userId
@@ -438,6 +514,7 @@ async function fetchProjectsFromSupabase(userId: string) {
       (columnResult.data ?? []) as ColumnRow[],
       (taskResult.data ?? []) as TaskRow[],
     )
+    saveProjectsCache(userId, projects)
     notify()
     if (
       legacyProjects &&
@@ -453,6 +530,7 @@ async function fetchProjectsFromSupabase(userId: string) {
       }
       localStorage.removeItem(STORAGE_KEY)
       localStorage.removeItem(migrationMarker)
+      saveProjectsCache(userId, projects)
       notify()
     }
     const projectsMissingColumns = projects.filter(
@@ -466,6 +544,7 @@ async function fetchProjectsFromSupabase(userId: string) {
           projects.findIndex((item) => item.id === project.id),
         )
       }
+      saveProjectsCache(userId, projects)
     }
     return
   }
@@ -479,6 +558,7 @@ async function fetchProjectsFromSupabase(userId: string) {
     localStorage.removeItem(migrationMarker)
   }
   projects = initialProjects
+  saveProjectsCache(userId, projects)
   notify()
 }
 
@@ -511,13 +591,14 @@ export function retryPendingWrites(userId?: string) {
 }
 
 export async function reloadProjectsFromSupabase(userId: string) {
+  hydrateFromCache(userId)
+  if (loadedForUser === userId && projects !== null) return
   await loadProjectsFromSupabase(userId)
 }
 
 async function refreshProjectsFromRealtime(userId: string) {
   if (ownerId !== userId) return
   if (writesRunning || pendingWrites.length > 0) {
-    realtimeRefreshPending = true
     return
   }
   try {
@@ -561,11 +642,20 @@ export function subscribeToProjectChanges(userId: string) {
         }
         if (refreshTimer) clearTimeout(refreshTimer)
         refreshTimer = setTimeout(() => {
+          if (writesRunning || pendingWrites.length > 0) {
+            if (forceRefresh) pendingRealtimeForce = true
+            for (const [id, rev] of pendingRevisions) {
+              pendingRealtimeRevisions.set(id, Math.max(pendingRealtimeRevisions.get(id) ?? 0, rev))
+            }
+            pendingRevisions.clear()
+            forceRefresh = false
+            return
+          }
           const needsRefresh = forceRefresh || hasNewerRevision(pendingRevisions, revisions)
           pendingRevisions.clear()
           forceRefresh = false
           if (needsRefresh) void refreshProjectsFromRealtime(userId)
-        }, 100)
+        }, 150)
       },
     )
     .subscribe()
@@ -629,26 +719,36 @@ export function commit(next: Project[], preferredWriteOrder: string[] = []) {
   }
   if (!ownerId || (removedIds.length === 0 && orderedChangedIds.length === 0)) return
   const userId = ownerId
+  saveProjectsCache(userId, next)
   const changedNames = orderedChangedIds
     .map((id) => next.find((item) => item.id === id)?.name)
     .filter((name): name is string => Boolean(name))
-  enqueueWrite(changedNames.length > 0 ? changedNames.join(", ") : "your changes", async () => {
-    if (ownerId !== userId) throw new Error("Account changed before pending data synced.")
-    const supabase = createClient()
-    for (const id of removedIds) {
-      const { error } = await supabase.from("projects").delete().eq("id", id)
-      if (error) throw error
-      revisions.delete(id)
-    }
-    for (const id of orderedChangedIds) {
-      const project = next.find((item) => item.id === id)
-      if (!project) continue
-      await writeProjectSnapshot(
-        project,
-        next.findIndex((item) => item.id === id),
-      )
-    }
-  })
+  const coalesceKey =
+    removedIds.length === 0 && orderedChangedIds.length === 1
+      ? "project:" + orderedChangedIds[0]
+      : undefined
+  enqueueWrite(
+    changedNames.length > 0 ? changedNames.join(", ") : "your changes",
+    async () => {
+      if (ownerId !== userId) throw new Error("Account changed before pending data synced.")
+      const supabase = createClient()
+      for (const id of removedIds) {
+        const { error } = await supabase.from("projects").delete().eq("id", id)
+        if (error) throw error
+        revisions.delete(id)
+      }
+      for (const id of orderedChangedIds) {
+        const project = next.find((item) => item.id === id)
+        if (!project) continue
+        await writeProjectSnapshot(
+          project,
+          next.findIndex((item) => item.id === id),
+        )
+      }
+      saveProjectsCache(userId, getProjects())
+    },
+    coalesceKey,
+  )
 }
 
 export function useProjects(): Project[] {
