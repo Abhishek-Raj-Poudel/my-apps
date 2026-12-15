@@ -23,6 +23,8 @@ import {
   getTodayTasks,
   getTodayTaskTree,
   retryPendingWrites,
+  flattenTasks,
+  isTaskDone,
   type Task,
 } from "@/lib/tasks"
 import { MobileAddTaskButton } from "@/components/app/mobile-dock"
@@ -146,7 +148,19 @@ export function TodayView({ userId, testMode = false }: { userId: string; testMo
 
   const today = useTodayISO()
   const todayTasks = getTodayTasks(projects, today)
-  const todayByTaskId = new Map(todayTasks.map((item) => [item.task.id, item]))
+  const todayTaskTree = getTodayTaskTree(projects, today)
+  // TEMPORARY CATCH: active tasks excluded by Today's date filter (e.g. undated
+  // P3 tasks) are passed to the matrix as catchTasks so they are never lost.
+  const shownTaskIds = new Set(flattenTasks(todayTaskTree).map((item) => item.task.id))
+  const projectByTaskId = new Map<string, (typeof projects)[number]>()
+  for (const project of projects) {
+    for (const { task } of flattenTasks(project.tasks)) projectByTaskId.set(task.id, project)
+  }
+  const caughtTasks = projects.flatMap((project) =>
+    flattenTasks(project.tasks)
+      .filter((item) => !isTaskDone(item.task, project.columns) && !shownTaskIds.has(item.task.id))
+      .map((item) => item.task),
+  )
   const { task: editingTask, project: editingProject } = useMemo(() => {
     function findTask(
       tasks: Task[],
@@ -208,26 +222,27 @@ export function TodayView({ userId, testMode = false }: { userId: string; testMo
           <p className="text-xs text-muted-foreground mt-1">{todayTasks.length} due</p>
         </div>
         <TaskList
-          tasks={getTodayTaskTree(projects, today)}
-          getColumns={(task) => todayByTaskId.get(task.id)?.project.columns ?? []}
+          tasks={todayTaskTree}
+          catchTasks={caughtTasks}
+          getColumns={(task) => projectByTaskId.get(task.id)?.columns ?? []}
           projectLabels={{
             get: (task) => {
-              const project = todayByTaskId.get(task.id)?.project
+              const project = projectByTaskId.get(task.id)
               return project ? { id: project.id, name: project.name } : undefined
             },
             list: projects.map((project) => ({ id: project.id, name: project.name })),
             onMove: (taskId, projectId) => {
-              const currentProjectId = todayByTaskId.get(taskId)?.project.id
+              const currentProjectId = projectByTaskId.get(taskId)?.id
               if (currentProjectId) moveTask(currentProjectId, projectId, taskId)
             },
           }}
           onUpdate={(taskId, patch) => {
-            const projectId = todayByTaskId.get(taskId)?.project.id
+            const projectId = projectByTaskId.get(taskId)?.id
             if (projectId) updateTask(projectId, taskId, patch)
           }}
           onEdit={openTask}
           onDelete={(taskId) => {
-            const projectId = todayByTaskId.get(taskId)?.project.id
+            const projectId = projectByTaskId.get(taskId)?.id
             if (projectId) deleteTask(projectId, taskId)
           }}
           onAddTask={() => setAddTaskOpen(true)}

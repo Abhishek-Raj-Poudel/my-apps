@@ -57,6 +57,7 @@ import {
   URGENCY_TIER_COLORS,
   getQuadrant,
   urgencyFor,
+  type QuadrantKey,
 } from "@/lib/task-row-utils"
 import {
   PRIORITY_COLORS,
@@ -715,6 +716,12 @@ interface TaskListProps {
   onAddTask: () => void
   /** Sort order for the rendered task tree: due, priority or label. */
   sortKey?: TaskSortKey
+  /**
+   * TEMPORARY SAFETY NET: tasks excluded upstream (e.g. undated tasks filtered
+   * out of Today) are rendered in a "Catch-all" card so they are never lost.
+   * Remove once the quadrant/date logic is settled.
+   */
+  catchTasks?: Task[]
   /** Present in the Today view: show each task's project and allow moving it. */
   projectLabels?: {
     get: (task: Task) => { id: string; name: string } | undefined
@@ -737,12 +744,13 @@ export function TaskList({
   onDelete,
   onAddTask,
   sortKey,
+  catchTasks = [],
   projectLabels,
   moveTargets,
 }: TaskListProps) {
   const displayItems = flattenTasks(sortTaskTree(tasks ?? [], sortKey ?? "due"))
-  const taskIds = displayItems.map((item) => item.task.id)
-  const labelOptions = collectLabels(tasks ?? [])
+  const taskIds = [...displayItems.map((item) => item.task.id), ...catchTasks.map((task) => task.id)]
+  const labelOptions = collectLabels([...(tasks ?? []), ...catchTasks])
   const activeItems = displayItems.filter(({ task }) => !isTaskDone(task, getColumns(task)))
   const completedItems = displayItems.filter(({ task }) => isTaskDone(task, getColumns(task)))
   const projects = projectLabels?.list ?? moveTargets?.projects ?? []
@@ -781,7 +789,7 @@ export function TaskList({
       />
     ))
 
-  if (displayItems.length === 0) {
+  if (displayItems.length === 0 && catchTasks.length === 0) {
     return (
       <Frame spacing="default" className="mx-auto w-full max-w-4xl">
         <FramePanel className="flex min-h-40 flex-col items-center justify-center gap-3 text-center">
@@ -795,19 +803,28 @@ export function TaskList({
   }
 
   const today = new Date()
-  const openByQuadrant: Record<string, { task: Task; depth: number }[]> = {
+  const openByQuadrant: Record<QuadrantKey, { task: Task; depth: number }[]> = {
     "do-first": [],
     schedule: [],
     "quick-wins": [],
     later: [],
   }
+  // TEMPORARY CATCH: keep any task the quadrant logic cannot place in a
+  // dedicated card instead of dropping it. Remove once the real logic is set.
+  const caught: { task: Task; depth: number }[] = catchTasks.map((task) => ({ task, depth: 0 }))
   for (const item of activeItems) {
-    openByQuadrant[getQuadrant(item.task, today)].push(item)
+    try {
+      const key = getQuadrant(item.task, today)
+      if (!openByQuadrant[key]) throw new Error(`Unknown quadrant: ${String(key)}`)
+      openByQuadrant[key].push(item)
+    } catch {
+      caught.push(item)
+    }
   }
 
   return (
     <div className="mx-auto container w-[90%] flex flex-col gap-4">
-      {activeItems.length > 0 && (
+      {(activeItems.length > 0 || caught.length > 0) && (
         <div className="grid w-full grid-cols-1 gap-4 min-[760px]:grid-cols-2">
           {QUADRANTS.map((quadrant) => {
             const items = [...openByQuadrant[quadrant.key]].sort((a, b) =>
@@ -850,6 +867,29 @@ export function TaskList({
               </Card>
             )
           })}
+          {caught.length > 0 && (
+            <Card className="gap-0 rounded-[12px] px-4 py-4 shadow-none">
+              <header className="flex items-center justify-between gap-2">
+                <div className="flex flex-col">
+                  <h2 className="text-sm font-medium">Catch-all</h2>
+                  <p className="text-xs text-muted-foreground">
+                    Temporary safety net — tasks the quadrant logic did not place
+                  </p>
+                </div>
+                <span className="text-xs text-muted-foreground">{caught.length}</span>
+              </header>
+              <div className="mt-3 flex flex-col">
+                {buildTaskTree(caught).map((node) => (
+                  <TaskTreeItem
+                    key={node.task.id}
+                    node={node}
+                    depth={0}
+                    renderRow={(task) => renderTaskRow(task, false)}
+                  />
+                ))}
+              </div>
+            </Card>
+          )}
         </div>
       )}
 
