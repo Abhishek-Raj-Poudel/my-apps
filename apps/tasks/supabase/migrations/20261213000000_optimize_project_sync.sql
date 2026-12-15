@@ -1,6 +1,18 @@
 -- Reduce Realtime WAL overhead: subscribers only need project id and revision.
 alter table public.projects replica identity default;
 
+-- Repair Inbox rows whose is_default flag was reset by 20261111000000_project_archive.sql.
+update public.projects p
+set is_default = true
+where lower(trim(p.name)) = 'inbox'
+  and not p.is_default
+  and not exists (
+    select 1
+    from public.projects other
+    where other.owner_id = p.owner_id
+      and other.is_default
+  );
+
 create index if not exists projects_owner_sort_idx
   on public.projects (owner_id, sort_order);
 

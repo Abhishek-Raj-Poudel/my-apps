@@ -28,6 +28,7 @@ export type { ParsedTask, ProjectTaskImport, TodayTask } from "./domain"
 
 export {
   loadLocalTestProjects,
+  hydrateProjectsFromCache,
   hasPendingWrites,
   loadProjectsFromSupabase,
   useSyncStatus,

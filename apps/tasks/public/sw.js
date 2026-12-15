@@ -1,4 +1,4 @@
-const CACHE_VERSION = "tasks-pwa-v1"
+const CACHE_VERSION = "tasks-pwa-v2"
 const STATIC_CACHE = `${CACHE_VERSION}-static`
 const PAGE_CACHE = `${CACHE_VERSION}-pages`
 
@@ -65,11 +65,35 @@ self.addEventListener("fetch", (event) => {
     return
   }
 
-  // Network-first with cache fallback for HTML and RSC navigation requests.
+  // Stale-while-revalidate for navigation requests (instant PWA cold start),
+  // network-first with cache fallback for other GET requests.
+  if (event.request.mode === "navigate") {
+    event.respondWith(
+      caches.match(event.request).then((cached) => {
+        const networkFetch = fetch(event.request)
+          .then((response) => {
+            if (response.ok && !response.redirected) {
+              const copy = response.clone()
+              void caches.open(PAGE_CACHE).then((cache) => cache.put(event.request, copy))
+            }
+            return response
+          })
+          .catch(async () => {
+            if (cached) return cached
+            const fallback = (await caches.match("/today")) || (await caches.match("/"))
+            if (fallback) return fallback
+            return new Response("Offline", { status: 503, statusText: "Offline" })
+          })
+        return cached || networkFetch
+      }),
+    )
+    return
+  }
+
   event.respondWith(
     fetch(event.request)
       .then((response) => {
-        if (response.ok) {
+        if (response.ok && !response.redirected) {
           const copy = response.clone()
           void caches.open(PAGE_CACHE).then((cache) => cache.put(event.request, copy))
         }
@@ -78,10 +102,6 @@ self.addEventListener("fetch", (event) => {
       .catch(async () => {
         const cached = await caches.match(event.request)
         if (cached) return cached
-        if (event.request.mode === "navigate") {
-          const fallback = (await caches.match("/today")) || (await caches.match("/"))
-          if (fallback) return fallback
-        }
         return new Response("Offline", { status: 503, statusText: "Offline" })
       }),
   )

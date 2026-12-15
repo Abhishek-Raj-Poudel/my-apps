@@ -175,6 +175,10 @@ function saveProjectsCache(userId: string, nextProjects: Project[]) {
   }
 }
 
+export function hydrateProjectsFromCache(userId: string): boolean {
+  return hydrateFromCache(userId)
+}
+
 function hydrateFromCache(userId: string): boolean {
   if (typeof window === "undefined" || localOnlyMode) return false
   if (ownerId === userId && projects !== null && projects.length > 0) return true
@@ -190,6 +194,10 @@ function hydrateFromCache(userId: string): boolean {
       .map(normalizeProject)
       .filter((project): project is Project => project !== null)
     if (cached.length === 0) return false
+    if (!cached.some((project) => project.isDefault)) {
+      const inbox = cached.find((project) => project.name.trim().toLowerCase() === "inbox")
+      if (inbox) inbox.isDefault = true
+    }
     ownerId = userId
     projects = cached
     if (parsed.revisions && typeof parsed.revisions === "object") {
@@ -421,6 +429,8 @@ function toProjectTree(
     tasksByProject.set(row.project_id, rows)
   }
 
+  const hasExplicitDefault = projectRows.some((row) => row.is_default)
+
   return projectRows.map((row) => {
     revisions.set(row.id, row.revision)
     const columns = (columnsByProject.get(row.id) ?? [])
@@ -459,7 +469,7 @@ function toProjectTree(
     return {
       id: row.id,
       name: row.name,
-      isDefault: row.is_default,
+      isDefault: row.is_default || (!hasExplicitDefault && row.name.trim().toLowerCase() === "inbox"),
       archived: row.archived ?? false,
       columns: columns.length > 0 ? columns : [...COLUMNS],
       tasks: rootTasks.sort((a, b) => a.position - b.position).map(({ task }) => task),

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, type SubmitEvent } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type SubmitEvent } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import Link from "next/link"
 import {
@@ -76,6 +76,7 @@ import {
   addProject,
   archiveProject,
   deleteProject,
+  hydrateProjectsFromCache,
   reloadProjectsFromSupabase,
   renameProject,
   reorderProjects,
@@ -193,6 +194,11 @@ export function AppShell({
   const todayTasks = getTodayTasks(projects, today)
   const projectBeingEdited = projects.find((p) => p.id === editingProjectId)
 
+  useLayoutEffect(() => {
+    if (testMode) return
+    hydrateProjectsFromCache(userId)
+  }, [testMode, userId])
+
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "z") return
@@ -205,6 +211,11 @@ export function AppShell({
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [])
+
+  useLayoutEffect(() => {
+    if (testMode) return
+    hydrateProjectsFromCache(userId)
+  }, [testMode, userId])
 
   useEffect(() => {
     if (testMode) {
@@ -221,6 +232,11 @@ export function AppShell({
       unsubscribe()
       window.removeEventListener("online", onOnline)
     }
+  }, [testMode, userId])
+
+  useLayoutEffect(() => {
+    if (testMode) return
+    hydrateProjectsFromCache(userId)
   }, [testMode, userId])
 
   useEffect(() => {

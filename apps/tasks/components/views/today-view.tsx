@@ -181,7 +181,7 @@ export function TodayView({ userId, testMode = false }: { userId: string; testMo
     return { task: null, project: null }
   }, [editingTaskId, projects])
 
-  if (cloudLoading)
+  if (cloudLoading && projects.length === 0)
     return (
       <>
         <div className="p-4 lg:p-6">
