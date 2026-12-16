@@ -301,6 +301,36 @@ describe("undo and redo", () => {
   })
 })
 
+import { getQuadrant, patchForQuadrant, QUADRANTS } from "./task-row-utils"
+
+describe("patchForQuadrant", () => {
+  const today = new Date(2026, 11, 16) // 2026-12-16
+
+  it("moves any task into any target quadrant while preserving already-valid axes", () => {
+    const samples = [
+      task({ title: "P1 urgent", priority: 1, start: "2026-12-16", due: "2026-12-16" }),
+      task({ title: "P2 scheduled", priority: 2, start: "2026-12-16", due: "2026-12-25" }),
+      task({ title: "P3 urgent", priority: 3, start: "2026-12-16", due: "2026-12-16" }),
+      task({ title: "P4 later", priority: 4, start: "2026-12-16", due: null }),
+    ]
+
+    for (const sample of samples) {
+      for (const target of QUADRANTS) {
+        const patch = patchForQuadrant(sample, target.key, today)
+        const updated = { ...sample, ...patch }
+        expect(getQuadrant(updated, today)).toBe(target.key)
+      }
+    }
+  })
+
+  it("keeps P1 priority when moving between do-first and schedule", () => {
+    const p1 = task({ title: "P1", priority: 1, start: "2026-12-16", due: "2026-12-16" })
+    const patch = patchForQuadrant(p1, "schedule", today)
+    expect(patch.priority).toBeUndefined()
+    expect(patch.due).toBe("2026-12-18")
+  })
+})
+
 describe("renameProject", () => {
   it("renames the target project, trims the name, and leaves the rest untouched", () => {
     loadLocalTestProjects()

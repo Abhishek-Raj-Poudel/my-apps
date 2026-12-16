@@ -24,7 +24,6 @@ import {
   getTodayTaskTree,
   retryPendingWrites,
   flattenTasks,
-  isTaskDone,
   type Task,
 } from "@/lib/tasks"
 import { MobileAddTaskButton } from "@/components/app/mobile-dock"
@@ -149,18 +148,10 @@ export function TodayView({ userId, testMode = false }: { userId: string; testMo
   const today = useTodayISO()
   const todayTasks = getTodayTasks(projects, today)
   const todayTaskTree = getTodayTaskTree(projects, today)
-  // TEMPORARY CATCH: active tasks excluded by Today's date filter (e.g. undated
-  // P3 tasks) are passed to the matrix as catchTasks so they are never lost.
-  const shownTaskIds = new Set(flattenTasks(todayTaskTree).map((item) => item.task.id))
   const projectByTaskId = new Map<string, (typeof projects)[number]>()
   for (const project of projects) {
     for (const { task } of flattenTasks(project.tasks)) projectByTaskId.set(task.id, project)
   }
-  const caughtTasks = projects.flatMap((project) =>
-    flattenTasks(project.tasks)
-      .filter((item) => !isTaskDone(item.task, project.columns) && !shownTaskIds.has(item.task.id))
-      .map((item) => item.task),
-  )
   const { task: editingTask, project: editingProject } = useMemo(() => {
     function findTask(
       tasks: Task[],
@@ -223,7 +214,6 @@ export function TodayView({ userId, testMode = false }: { userId: string; testMo
         </div>
         <TaskList
           tasks={todayTaskTree}
-          catchTasks={caughtTasks}
           getColumns={(task) => projectByTaskId.get(task.id)?.columns ?? []}
           projectLabels={{
             get: (task) => {

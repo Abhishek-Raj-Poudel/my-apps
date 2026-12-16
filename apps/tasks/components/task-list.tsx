@@ -7,6 +7,7 @@ import {
   Calendar01Icon,
   CheckIcon,
   Delete01Icon,
+  Flag01Icon,
   Folder01Icon,
   PencilEdit01Icon,
   Tag01Icon,
@@ -49,6 +50,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import {
+  Kanban,
+  KanbanBoard,
+  KanbanColumn,
+  KanbanColumnContent,
+  KanbanItem,
+  KanbanItemHandle,
+  KanbanOverlay,
+} from "@/components/reui/kanban"
 import { Calendar } from "@repo/ui/calendar"
 import {
   formatUrgencyLabel,
@@ -56,6 +66,7 @@ import {
   QUADRANTS,
   URGENCY_TIER_COLORS,
   getQuadrant,
+  patchForQuadrant,
   urgencyFor,
   type QuadrantKey,
 } from "@/lib/task-row-utils"
@@ -332,6 +343,29 @@ function TaskActionsMenu({
         </ContextMenuSub>
         <ContextMenuSub>
           <ContextMenuSubTrigger>
+            <HugeiconsIcon icon={Flag01Icon} aria-hidden="true" />
+            Priority
+          </ContextMenuSubTrigger>
+          <ContextMenuSubContent className="min-w-36">
+            <ContextMenuRadioGroup
+              value={String(task.priority)}
+              onValueChange={(next) => onUpdate({ priority: Number(next) as Task["priority"] })}
+            >
+              {([1, 2, 3, 4] as Task["priority"][]).map((priority) => (
+                <ContextMenuRadioItem key={priority} value={String(priority)}>
+                  <span
+                    className="size-2.5 mr-2 rounded-full"
+                    style={{ backgroundColor: PRIORITY_COLORS[priority] }}
+                    aria-hidden="true"
+                  />
+                  {PRIORITY_LABELS[priority]}
+                </ContextMenuRadioItem>
+              ))}
+            </ContextMenuRadioGroup>
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+        <ContextMenuSub>
+          <ContextMenuSubTrigger>
             <HugeiconsIcon icon={Tag01Icon} aria-hidden="true" />
             Labels
           </ContextMenuSubTrigger>
@@ -448,78 +482,25 @@ function TaskRow({
 
   const row = (
     <>
-      {done ? (
-        <button
-          type="button"
-          aria-label={done ? `Mark "${task.title}" incomplete` : `Mark "${task.title}" complete`}
-          onClick={toggleComplete}
-          className="flex size-[18px] shrink-0 items-center justify-center rounded-full border-[1.5px] bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          style={{
-            borderColor: checkboxColor,
-            backgroundColor: done ? checkboxColor : "transparent",
-          }}
-        >
+      <button
+        type="button"
+        aria-label={done ? `Mark "${task.title}" incomplete` : `Mark "${task.title}" complete`}
+        onClick={toggleComplete}
+        className="flex size-[18px] shrink-0 items-center justify-center rounded-full border-[1.5px] bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        style={{
+          borderColor: checkboxColor,
+          backgroundColor: done ? checkboxColor : "transparent",
+        }}
+      >
+        {done && (
           <HugeiconsIcon
             icon={CheckIcon}
             className="size-3"
             style={{ color: task.priority === 3 ? "#1a1a1a" : "#ffffff" }}
             aria-hidden="true"
           />
-        </button>
-      ) : (
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <button
-                type="button"
-                aria-label={
-                  done ? `Mark "${task.title}" incomplete` : `Mark "${task.title}" complete`
-                }
-                onClick={toggleComplete}
-                className="flex size-[18px] shrink-0 items-center justify-center rounded-full border-[1.5px] bg-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                style={{
-                  borderColor: PRIORITY_FILL_COLORS[task.priority] ?? PRIORITY_FILL_COLORS[4],
-                }}
-              />
-            }
-            onPointerDown={(event) => {
-              if (event.button !== 2) return
-              event.preventDefault()
-            }}
-          >
-            {done && (
-              <HugeiconsIcon
-                icon={CheckIcon}
-                className="size-3"
-                style={{ color: PRIORITY_COLORS[task.priority] }}
-                aria-hidden="true"
-              />
-            )}
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="min-w-32">
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>Priority</DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={String(task.priority)}
-                onValueChange={(next) =>
-                  onUpdate(task.id, { priority: Number(next) as Task["priority"] })
-                }
-              >
-                {([1, 2, 3, 4] as Task["priority"][]).map((priority) => (
-                  <DropdownMenuRadioItem key={priority} value={String(priority)}>
-                    <span
-                      className="size-2.5 mr-2 rounded-full"
-                      style={{ backgroundColor: PRIORITY_COLORS[priority] }}
-                      aria-hidden="true"
-                    />
-                    {PRIORITY_LABELS[priority]}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
+        )}
+      </button>
 
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
         <button
@@ -716,12 +697,6 @@ interface TaskListProps {
   onAddTask: () => void
   /** Sort order for the rendered task tree: due, priority or label. */
   sortKey?: TaskSortKey
-  /**
-   * TEMPORARY SAFETY NET: tasks excluded upstream (e.g. undated tasks filtered
-   * out of Today) are rendered in a "Catch-all" card so they are never lost.
-   * Remove once the quadrant/date logic is settled.
-   */
-  catchTasks?: Task[]
   /** Present in the Today view: show each task's project and allow moving it. */
   projectLabels?: {
     get: (task: Task) => { id: string; name: string } | undefined
@@ -744,13 +719,12 @@ export function TaskList({
   onDelete,
   onAddTask,
   sortKey,
-  catchTasks = [],
   projectLabels,
   moveTargets,
 }: TaskListProps) {
   const displayItems = flattenTasks(sortTaskTree(tasks ?? [], sortKey ?? "due"))
-  const taskIds = [...displayItems.map((item) => item.task.id), ...catchTasks.map((task) => task.id)]
-  const labelOptions = collectLabels([...(tasks ?? []), ...catchTasks])
+  const taskIds = displayItems.map((item) => item.task.id)
+  const labelOptions = collectLabels(tasks ?? [])
   const activeItems = displayItems.filter(({ task }) => !isTaskDone(task, getColumns(task)))
   const completedItems = displayItems.filter(({ task }) => isTaskDone(task, getColumns(task)))
   const projects = projectLabels?.list ?? moveTargets?.projects ?? []
@@ -789,7 +763,7 @@ export function TaskList({
       />
     ))
 
-  if (displayItems.length === 0 && catchTasks.length === 0) {
+  if (displayItems.length === 0) {
     return (
       <Frame spacing="default" className="mx-auto w-full max-w-4xl">
         <FramePanel className="flex min-h-40 flex-col items-center justify-center gap-3 text-center">
@@ -809,88 +783,98 @@ export function TaskList({
     "quick-wins": [],
     later: [],
   }
-  // TEMPORARY CATCH: keep any task the quadrant logic cannot place in a
-  // dedicated card instead of dropping it. Remove once the real logic is set.
-  const caught: { task: Task; depth: number }[] = catchTasks.map((task) => ({ task, depth: 0 }))
   for (const item of activeItems) {
-    try {
-      const key = getQuadrant(item.task, today)
-      if (!openByQuadrant[key]) throw new Error(`Unknown quadrant: ${String(key)}`)
-      openByQuadrant[key].push(item)
-    } catch {
-      caught.push(item)
-    }
+    const key = getQuadrant(item.task, today)
+    openByQuadrant[key].push(item)
+  }
+
+  const quadrantNodes: Record<QuadrantKey, ReturnType<typeof buildTaskTree>> = {
+    "do-first": [],
+    schedule: [],
+    "quick-wins": [],
+    later: [],
+  }
+  const quadrantColumns: Record<QuadrantKey, Task[]> = {
+    "do-first": [],
+    schedule: [],
+    "quick-wins": [],
+    later: [],
+  }
+  for (const quadrant of QUADRANTS) {
+    const sorted = [...openByQuadrant[quadrant.key]].sort((a, b) => compareTasks(a.task, b.task))
+    const nodes = buildTaskTree(sorted)
+    quadrantNodes[quadrant.key] = nodes
+    quadrantColumns[quadrant.key] = nodes.map((node) => node.task)
   }
 
   return (
     <div className="mx-auto container w-[90%] flex flex-col gap-4">
-      {(activeItems.length > 0 || caught.length > 0) && (
-        <div className="grid w-full grid-cols-1 gap-4 min-[760px]:grid-cols-2">
-          {QUADRANTS.map((quadrant) => {
-            const items = [...openByQuadrant[quadrant.key]].sort((a, b) =>
-              compareTasks(a.task, b.task),
-            )
-            const nodes = buildTaskTree(items)
-            return (
-              <Card key={quadrant.key} className="gap-0 rounded-[12px] px-4 py-4 shadow-none">
-                <header className="flex items-center justify-between gap-2">
-                  <div className="flex flex-col">
-                    <h2 className="text-sm font-medium">{quadrant.name}</h2>
-                    <p className="text-xs text-muted-foreground">{quadrant.subtitle}</p>
-                  </div>
-                  <span className="text-xs text-muted-foreground">{items.length}</span>
-                </header>
-                <div className="mt-3 flex flex-col">
-                  {items.length === 0 ? (
-                    <p className="py-6 text-center text-sm text-muted-foreground">Nothing here</p>
-                  ) : (
-                    nodes.map((node, index) => (
-                      <TaskTreeItem
-                        key={node.task.id}
-                        node={node}
-                        depth={0}
-                        renderRow={(task) =>
-                          renderTaskRow(
-                            task,
-                            false,
-                            node.children.length > 0
-                              ? undefined
-                              : index === 0
-                                ? undefined
-                                : "border-b border-border",
-                          )
-                        }
-                      />
-                    ))
-                  )}
-                </div>
-              </Card>
-            )
-          })}
-          {caught.length > 0 && (
-            <Card className="gap-0 rounded-[12px] px-4 py-4 shadow-none">
-              <header className="flex items-center justify-between gap-2">
-                <div className="flex flex-col">
-                  <h2 className="text-sm font-medium">Catch-all</h2>
-                  <p className="text-xs text-muted-foreground">
-                    Temporary safety net — tasks the quadrant logic did not place
-                  </p>
-                </div>
-                <span className="text-xs text-muted-foreground">{caught.length}</span>
-              </header>
-              <div className="mt-3 flex flex-col">
-                {buildTaskTree(caught).map((node) => (
-                  <TaskTreeItem
-                    key={node.task.id}
-                    node={node}
-                    depth={0}
-                    renderRow={(task) => renderTaskRow(task, false)}
-                  />
-                ))}
-              </div>
-            </Card>
-          )}
-        </div>
+      {activeItems.length > 0 && (
+        <Kanban
+          value={quadrantColumns}
+          onValueChange={() => {}}
+          onMove={({ event, activeContainer, overContainer }) => {
+            if (activeContainer === overContainer) return
+            const movedTaskId = String(event.active.id)
+            const movedTask = activeItems.find((item) => item.task.id === movedTaskId)?.task
+            if (!movedTask) return
+            onUpdate(movedTaskId, patchForQuadrant(movedTask, overContainer as QuadrantKey, today))
+          }}
+          getItemValue={(task) => task.id}
+        >
+          <KanbanBoard className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2">
+            {QUADRANTS.map((quadrant) => {
+              const items = openByQuadrant[quadrant.key]
+              const nodes = quadrantNodes[quadrant.key]
+              return (
+                <KanbanColumn key={quadrant.key} value={quadrant.key}>
+                  <Card className="h-full gap-0 rounded-[12px] px-4 py-4 shadow-none">
+                    <header className="flex items-center justify-between gap-2">
+                      <div className="flex flex-col">
+                        <h2 className="text-sm font-medium">{quadrant.name}</h2>
+                        <p className="text-xs text-muted-foreground">{quadrant.subtitle}</p>
+                      </div>
+                      <span className="text-xs text-muted-foreground">{items.length}</span>
+                    </header>
+                    <KanbanColumnContent
+                      value={quadrant.key}
+                      className="mt-3 flex min-h-16 flex-col"
+                    >
+                      {nodes.length === 0 ? (
+                        <p className="py-6 text-center text-sm text-muted-foreground">
+                          Nothing here
+                        </p>
+                      ) : (
+                        nodes.map((node, index) => (
+                          <KanbanItem key={node.task.id} value={node.task.id}>
+                            <KanbanItemHandle>
+                              <TaskTreeItem
+                                node={node}
+                                depth={0}
+                                renderRow={(task) =>
+                                  renderTaskRow(
+                                    task,
+                                    false,
+                                    node.children.length > 0
+                                      ? undefined
+                                      : index === 0
+                                        ? undefined
+                                        : "border-b border-border",
+                                  )
+                                }
+                              />
+                            </KanbanItemHandle>
+                          </KanbanItem>
+                        ))
+                      )}
+                    </KanbanColumnContent>
+                  </Card>
+                </KanbanColumn>
+              )
+            })}
+          </KanbanBoard>
+          <KanbanOverlay className="bg-muted/10 rounded-md border-2 border-dashed" />
+        </Kanban>
       )}
 
       {completedItems.length > 0 && (

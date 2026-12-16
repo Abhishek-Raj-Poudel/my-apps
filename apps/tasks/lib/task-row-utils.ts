@@ -127,3 +127,61 @@ export function getQuadrant(
   if (urgent) return "quick-wins"
   return "later"
 }
+
+function localDateISO(date: Date): string {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, "0")
+  const d = String(date.getDate()).padStart(2, "0")
+  return `${y}-${m}-${d}`
+}
+
+function addDaysLocal(iso: string, days: number): string {
+  const [y, m, d] = iso.split("-").map(Number)
+  const date = new Date(y, m - 1, d)
+  date.setDate(date.getDate() + days)
+  return localDateISO(date)
+}
+
+/**
+ * Computes the minimal priority/date patch to move a task into `target` quadrant
+ * while preserving existing priority tier or date when it already satisfies the axis.
+ */
+export function patchForQuadrant(
+  task: { priority?: number | null; start?: string; due?: string | null },
+  target: QuadrantKey,
+  today: Date = new Date(),
+): {
+  priority?: 1 | 2 | 3 | 4
+  start?: string
+  due?: string | null
+  hasDates?: boolean
+} {
+  const wantImportant = target === "do-first" || target === "schedule"
+  const wantUrgent = target === "do-first" || target === "quick-wins"
+  const patch: {
+    priority?: 1 | 2 | 3 | 4
+    start?: string
+    due?: string | null
+    hasDates?: boolean
+  } = {}
+
+  const currentlyImportant = isImportant(task.priority)
+  if (wantImportant && !currentlyImportant) patch.priority = 2
+  else if (!wantImportant && currentlyImportant) patch.priority = 3
+
+  const todayIso = localDateISO(today)
+  const currentlyUrgent = isUrgent(task.due ?? null, today)
+
+  if (wantUrgent && !currentlyUrgent) {
+    patch.due = todayIso
+    patch.hasDates = true
+    if (!task.start || task.start > todayIso) patch.start = todayIso
+  } else if (!wantUrgent && currentlyUrgent) {
+    const deferredDue = addDaysLocal(todayIso, 2)
+    patch.due = deferredDue
+    patch.hasDates = true
+    if (!task.start) patch.start = todayIso
+  }
+
+  return patch
+}
