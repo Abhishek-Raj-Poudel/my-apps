@@ -71,6 +71,8 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
+  SidebarRail,
+  SidebarTrigger,
 } from "@/components/ui/sidebar"
 import {
   addProject,
@@ -123,7 +125,7 @@ function SortableProjectItem({
       >
         <HugeiconsIcon
           icon={DragDropVerticalIcon}
-          className="cursor-grab"
+          className="cursor-grab group-data-[collapsible=icon]:hidden"
           {...attributes}
           {...listeners}
         />
@@ -297,10 +299,11 @@ export function AppShell({
   }
   return (
     <SidebarProvider>
-      <Sidebar variant="inset">
+      <Sidebar variant="inset" collapsible="icon">
         <SidebarHeader>
-          <div className="flex h-8 items-center px-2 font-heading text-sm font-semibold tracking-tight">
-            Tasks
+          <div className="flex h-8 items-center px-2 font-heading text-sm font-semibold tracking-tight group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+            <span className="group-data-[collapsible=icon]:hidden">Tasks</span>
+            <span className="hidden group-data-[collapsible=icon]:inline">T</span>
           </div>
         </SidebarHeader>
         <SidebarContent>
@@ -429,7 +432,9 @@ export function AppShell({
             <SidebarGroupContent>
               <SidebarMenu>
                 {history.entries.length === 0 ? (
-                  <li className="px-2 text-xs text-muted-foreground">No changes yet.</li>
+                  <li className="px-2 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
+                    No changes yet.
+                  </li>
                 ) : (
                   history.entries.slice(0, 6).map((entry, index) => (
                     <SidebarMenuItem key={entry.id}>
@@ -501,8 +506,14 @@ export function AppShell({
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarFooter>
+        <SidebarRail />
       </Sidebar>
-      <SidebarInset className="min-w-0">{children}</SidebarInset>
+      <SidebarInset className="min-w-0">
+        <div className="hidden items-center px-4 pt-3 md:flex lg:px-6 lg:pt-4">
+          <SidebarTrigger />
+        </div>
+        {children}
+      </SidebarInset>
       <AddTaskDialog
         open={addTaskOpen}
         onOpenChange={setAddTaskOpen}
