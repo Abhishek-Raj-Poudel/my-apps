@@ -1,0 +1,85 @@
+# Tasks — Current Requirements
+
+## Quick Understanding
+
+1. **What is this?** A snapshot of what `apps/tasks` actually does today, verified against source code.
+2. **Why does it matter?** It separates working features from partial ones and planned future work (team collaboration).
+3. **What should I know?**
+   - **Today** only shows unfinished, dated tasks due today or overdue, grouped into 4 drag-and-drop Eisenhower quadrants.
+   - **Inbox** is a special default project (`isDefault: true`) that cannot be deleted or archived.
+   - **Offline-first writes** are optimistic in memory + `localStorage` and queued to Supabase via `save_project_snapshot`.
+   - **Team collaboration** does not exist yet.
+
+---
+
+## Feature Modules
+
+### 1. Authentication & Test Mode
+- **Implemented:**
+  - Passwordless email OTP / magic link via `supabase.auth.signInWithOtp` ([components/sign-in-form.tsx](../components/sign-in-form.tsx)).
+  - Callback route exchanges code for a session ([app/auth/callback/route.ts](../app/auth/callback/route.ts)).
+  - Development-only **Test Mode** (`tasks-test-mode=1` cookie) stores data in `localStorage` (`tasks.test.projects`) without Supabase ([lib/viewer.ts](../lib/viewer.ts)).
+- **Not Implemented:** Passwords, OAuth providers, user profiles table, multi-user permissions.
+
+### 2. Today View (Eisenhower Matrix)
+- **Implemented:**
+  - Filters across all non-archived projects for unfinished tasks where `hasDates !== false` and either `due < today` (overdue) or `start <= today && (due === null || due >= today)` ([lib/tasks/domain.ts](../lib/tasks/domain.ts)).
+  - Groups tasks into a **2×2 Eisenhower Matrix** ([components/task-list.tsx](../components/task-list.tsx), [lib/task-row-utils.ts](../lib/task-row-utils.ts)):
+    - **Do First:** Priority `1` or `2` AND urgent (`due` is overdue, today, or tomorrow).
+    - **Schedule:** Priority `1` or `2` AND not urgent.
+    - **Quick Wins:** Priority `3` or `4` AND urgent.
+    - **Later:** Priority `3` or `4` AND not urgent.
+  - Supports **drag-and-drop** between quadrants via `Kanban` + `patchForQuadrant`: updates priority (`2` or `3`) and/or due date (`today` or `today + 2 days`) only on the axis that changed.
+  - Completed tasks collapse into a separate **Completed** section below the matrix.
+
+### 3. Inbox & Project Management
+- **Implemented:**
+  - **Inbox** (`/inbox`) renders the default project (`isDefault: true`).
+  - **Projects** (`/projects/[projectId]`): create, rename, reorder (drag-and-drop in sidebar), archive/unarchive (`/archive`), and delete (with confirmation dialog; Inbox cannot be deleted or archived).
+  - Each project has two views on desktop: **List** (2×2 matrix) and **Timeline & Board** (Gantt chart + Kanban board). Mobile shows List only.
+  - Custom board columns: add, reorder, and remove columns (tasks in a removed column move to an adjacent column).
+
+### 4. Task Editing, Subtasks & Actions
+- **Implemented:**
+  - **Quick Add** (`AddTaskDialog`): natural-language parsing via `parseQuick` (`chrono-node` + regex) for dates, priorities (`p1`–`p4` / `!1`–`!4`), `#project`, and `@label` ([lib/parse-task-input.ts](../lib/parse-task-input.ts)).
+  - **Task Detail Dialog** (`?task=<id>`): inline title, TipTap rich-text/Markdown description, nested subtasks, date range picker, status selector, priority picker, label picker, duplicate, copy link, move to project, and delete.
+  - **Row & Context Menu:** Checkbox toggles completion; right-click context menu edits Date, Priority (`1`–`4`), Labels, Move to project, and Delete.
+  - **Undo / Redo:** In-memory stack (limit `50` entries), `Cmd/Ctrl + Z` / `Cmd/Ctrl + Shift + Z`, and clickable History list in sidebar ([lib/tasks/store.ts](../lib/tasks/store.ts)).
+
+### 5. AI Brain Dump
+- **Implemented:**
+  - Multi-line dump dialog ([components/ai/brain-dump-dialog.tsx](../components/ai/brain-dump-dialog.tsx)) sends text + current projects to `POST /api/ai/brain-dump`.
+  - Server verifies project ownership against Supabase RLS, rate-limits (`12` requests / `60s` per user), and calls an OpenAI-compatible chat-completions API (`AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`, optional `AI_FALLBACK_MODEL`).
+  - In dev/test mode without `AI_API_KEY`, falls back to a local mock extractor ([lib/ai/mock.ts](../lib/ai/mock.ts)).
+  - Preview UI lets the user review/edit drafts before committing them to the store.
+
+### 6. Import, Export & PWA
+- **Implemented:**
+  - **Export:** CSV and Markdown download per project or Inbox ([lib/export-tasks.ts](../lib/export-tasks.ts)).
+  - **Import:** CSV import maps columns, creates missing projects, and updates or adds tasks ([lib/parse-csv.ts](../lib/parse-csv.ts)).
+  - **PWA:** Web manifest ([app/manifest.ts](../app/manifest.ts)), install prompt ([components/install-button.tsx](../components/install-button.tsx)), Service Worker ([public/sw.js](../public/sw.js)), and `localStorage` cache (`tasks.projects.cache.<userId>`).
+- **Partially Implemented / Known Limitation:**
+  - CSV export includes a `parent` column, but CSV import does **not** rebuild parent-child subtask nesting (imported subtasks become top-level tasks).
+  - Undo/redo history is in-memory only and resets on page reload.
+
+---
+
+## Business Rules (Verified in Code)
+
+| Rule | Where Enforced |
+| --- | --- |
+| Priorities are `1` (High), `2` (Medium), `3` (Low), `4` (None) | `lib/tasks/model.ts` |
+| Setting priority to `1` without a `due` date auto-sets `due = start` | `lib/tasks/mutations.ts` (`updateTask`) |
+| `due` cannot be earlier than `start` (clamped to `start`) | `lib/tasks/mutations.ts` (`updateTask`) |
+| Subtask `start`/`due` dates clamp inside parent's date range when added | `lib/tasks/mutations.ts` (`addSubtask`) |
+| Dates are local `YYYY-MM-DD` strings (never UTC timestamps) | `lib/tasks/domain.ts` |
+| Default project (`Inbox`) cannot be deleted or archived | `lib/tasks/mutations.ts`, `components/app/shell.tsx` |
+| Optimistic concurrency uses `revision` on `projects` (`40001` on mismatch) | `supabase/migrations/20261213000000_optimize_project_sync.sql` |
+
+---
+
+## Non-Functional Requirements (Observed)
+
+- **Instant load:** `AppShell` hydrates `localStorage` cache in `useLayoutEffect` before first paint; `sw.js` serves cached navigations stale-while-revalidate.
+- **Security:** `AI_API_KEY` stays server-only; `BrainDump` re-verifies project IDs via Supabase RLS; `save_project_snapshot` runs as `security invoker` with `auth.uid()` check.
+- **Mobile & Desktop:** Responsive layout (`md:` / `lg:` breakpoints), collapsible desktop sidebar (`collapsible="icon"`), and bottom mobile dock.

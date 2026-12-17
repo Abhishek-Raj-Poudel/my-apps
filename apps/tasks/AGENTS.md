@@ -24,6 +24,39 @@ This project uses an existing design system: ReUI on shadcn/ui. Keep its look. G
 Managed by the ReUI installer. Edits between the markers are replaced on the next run.
 <!-- END:reui-agent-rules -->
 
+## Mandatory Reading Before Working
+
+Before modifying code in `apps/tasks`, read these files in order:
+
+1. [PROJECT.md](./doc/PROJECT.md) — product scope and stack.
+2. [ARCHITECTURE.md](./doc/ARCHITECTURE.md) — store, Supabase sync, and route structure.
+3. [DECISIONS.md](./doc/DECISIONS.md) — key constraints (snapshot RPC, `YYYY-MM-DD` dates, shared `@repo/tokens`).
+4. [TASKS.md](./doc/TASKS.md) — known debt and current state.
+
+## Project Conventions & Architectural Constraints
+
+- **Use `@/lib/tasks` barrel:** Import store, mutations, and domain helpers from `@/lib/tasks`, not deep internal files.
+- **Keep `domain.ts` pure:** `lib/tasks/domain.ts` must not import `store.ts` or `mutations.ts`.
+- **Keep dates local `YYYY-MM-DD`:** Never convert `start` or `due` through UTC timestamps.
+- **Respect shared packages:** `packages/tokens/tokens.css` and `packages/ui/src` are shared with `apps/habits`. Test both apps if you change them.
+- **Single sync owner:** `AppShell` (`components/app/shell.tsx`) owns initial Supabase loading, cache hydration, and the Realtime subscription. Do not add duplicate `subscribeToProjectChanges` or forced reloads in route views.
+- **No unnecessary dependencies:** Prefer existing utilities (`date-fns`, `chrono-node`, `zod`, `@dnd-kit/*`, `components/ui`, `components/reui`) before adding new packages.
+- **No unapproved architectural changes:** Do not replace the client store, change the `save_project_snapshot` contract, or introduce multi-user/team models unless explicitly asked.
+
+## Testing & Verification Expectations
+
+Run these in `apps/tasks` after code changes:
+
+- `./node_modules/.bin/vitest run` (or `pnpm test`) — all unit tests must pass.
+- `./node_modules/.bin/tsc --noEmit` — zero TypeScript errors.
+- `./node_modules/.bin/eslint app components lib hooks` — zero lint errors.
+- `./node_modules/.bin/next build` — verify production build for Next.js App Router/PWA changes.
+
+## Documentation & Communication Expectations
+
+- **Keep docs in sync:** Whenever you change features, data flow, migrations, env vars, or architecture, update `doc/PROJECT.md`, `doc/REQUIREMENTS.md`, `doc/ARCHITECTURE.md`, `doc/DECISIONS.md`, `doc/TASKS.md`, and `doc/CHANGELOG.md` in the same change.
+- **Explain changes in plain English:** When you finish significant changes, explain *what* changed, *how* it works, and *why* in simple, jargon-free language so the project owner keeps full understanding of the codebase.
+
 ## Reviews end with a commit suggestion
 
 Every review, audit or final-check reply ends with a commit plan:

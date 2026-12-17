@@ -1,0 +1,63 @@
+# Tasks — Architectural & Product Decisions
+
+## Quick Understanding
+
+1. **What is this?** A record of key technical and product choices already made in `apps/tasks`.
+2. **Why does it matter?** Knowing *why* things are built this way prevents accidentally breaking sync, dates, or shared UI when extending the app.
+3. **What should I know?**
+   - **Project-snapshot RPC** (`save_project_snapshot`) was chosen over per-task REST updates for atomic tree + column saves.
+   - **Local calendar dates (`YYYY-MM-DD`)** avoid timezone day-shifts across devices.
+   - **Custom external store + `localStorage` cache** avoids heavy client state libraries while enabling instant PWA startup.
+   - **Shared `@repo/tokens` & `@repo/ui`** tie `apps/tasks` and `apps/habits` to one visual system.
+
+---
+
+## Decision Log
+
+### 1. Project-Level Snapshot RPC (`save_project_snapshot`)
+- **Decision:** Persist changes by sending the full `Project` JSON tree to a single Postgres RPC (`save_project_snapshot`) with an optimistic `revision` check.
+- **Why:** Atomic saves of project metadata, columns, and nested subtasks without partial tree states (`HANDOVER.md`, `20261109000000_project_snapshot_sync.sql`).
+- **Alternatives:** Row-level `INSERT`/`UPDATE`/`DELETE` per task from the browser (**NEEDS CONFIRMATION** if evaluated earlier).
+- **Consequences:**
+  - Simple client queue and optimistic conflict detection (`40001`).
+  - Originally deleted & re-inserted all rows on every edit (causing high Postgres CPU); later optimized in `20261213000000_optimize_project_sync.sql` to upsert only changed tasks.
+  - **Future impact:** Coarse-grained project-level locking will need finer-grained task mutations when multiple users edit the same project concurrently.
+- **Status:** Active.
+
+### 2. Local Calendar Dates (`YYYY-MM-DD`) Instead of Timestamps
+- **Decision:** Store `start` and `due` as `date` columns in Postgres and `YYYY-MM-DD` strings in TypeScript (`lib/tasks/domain.ts`).
+- **Why:** Prevents tasks from shifting a day forward/backward across UTC timezones (`HANDOVER.md`).
+- **Consequences:** No time-of-day scheduling or reminders yet.
+- **Status:** Active.
+
+### 3. Custom `useSyncExternalStore` Store + `localStorage` Cache
+- **Decision:** Use a module-level store (`lib/tasks/store.ts`) backed by `localStorage` (`tasks.projects.cache.<userId>`) instead of Redux, Zustand, or TanStack Query.
+- **Why:** Zero extra dependencies, synchronous `useLayoutEffect` hydration before first paint, and offline PWA reads (**NEEDS CONFIRMATION** on original library evaluation).
+- **Consequences:**
+  - Very fast cold starts and route transitions.
+  - `localStorage` is synchronous and size-limited (~5MB); very large workspaces could eventually hit storage limits.
+- **Status:** Active.
+
+### 4. Single-Owner Data Model (`owner_id`)
+- **Decision:** Every `projects` row has one `owner_id` (`auth.uid()`), and Realtime filters by `owner_id=eq.<userId>`.
+- **Why:** Built for personal task management first.
+- **Consequences:** Team collaboration will require a membership/role model, updated RLS policies, and updated Realtime filters.
+- **Status:** Active (temporary until team phase).
+
+### 5. Manual Service Worker (`public/sw.js`) Over Workbox / Plugins
+- **Decision:** Write a small custom `public/sw.js` registered in production by `SwRegister`.
+- **Why:** Works directly with Next.js 16 Turbopack without build-plugin configuration (**NEEDS CONFIRMATION**).
+- **Consequences:** Easy to read and debug; relies on bumping `CACHE_VERSION` when changing caching rules.
+- **Status:** Active.
+
+### 6. Shared Monorepo Design System (`@repo/tokens` + `@repo/ui`)
+- **Decision:** Share CSS design tokens (`packages/tokens/tokens.css`, `--radius: 0.875rem`, `corner-shape: squircle`) and UI primitives (`Button`, `Calendar`) with `apps/habits`.
+- **Why:** Keep both personal productivity apps visually consistent (`packages/tokens/tokens.css`, git commit `748ad25`).
+- **Consequences:** Changing `packages/tokens/tokens.css` or `packages/ui` affects both `apps/tasks` and `apps/habits`.
+- **Status:** Active.
+
+### 7. OpenAI-Compatible Server Endpoint for AI Brain Dump
+- **Decision:** Call an OpenAI-compatible `/chat/completions` endpoint from a Next.js Route Handler (`/api/ai/brain-dump`) with a dev mock fallback.
+- **Why:** Keeps `AI_API_KEY` off the client, supports Gemini/Groq/OpenRouter via env vars, and allows local testing without a key (`.env.example`, `lib/ai/extract.ts`).
+- **Consequences:** In-memory rate limiter (`hits` `Map` in `route.ts`) resets on server restart and does not share state across multiple serverless instances.
+- **Status:** Active.
