@@ -61,7 +61,7 @@ import {
 } from "@/components/reui/kanban"
 import { Calendar } from "@repo/ui/calendar"
 import {
-  formatUrgencyLabel,
+  formatDateRangeLabel,
   PRIORITY_FILL_COLORS,
   QUADRANTS,
   URGENCY_TIER_COLORS,
@@ -102,8 +102,8 @@ function DateMenu({
   onUpdate: (patch: Partial<Omit<Task, "id">>) => void
 }) {
   const today = new Date()
-  const label = formatUrgencyLabel(task.due, today) ?? "No date"
-  const urgencyColor = URGENCY_TIER_COLORS[urgencyFor(task.due, today)]
+  const label = formatDateRangeLabel(task.start, task.due, today)
+  const urgencyColor = URGENCY_TIER_COLORS[urgencyFor(task.due ?? task.start, today)]
 
   function setISO(date: Date, clear = false) {
     const iso = clear ? null : toISO(date)
@@ -125,7 +125,7 @@ function DateMenu({
               borderColor: urgencyColor,
               backgroundColor: `color-mix(in srgb, ${urgencyColor} 16%, transparent)`,
             }}
-            aria-label={`Due: ${label}`}
+            aria-label={`Dates: ${label}`}
           >
             <HugeiconsIcon icon={Calendar01Icon} aria-hidden="true" className="size-3" />
             <span>{label}</span>
@@ -157,9 +157,20 @@ function DateMenu({
           </button>
           <div className="h-px bg-border" />
           <Calendar
-            mode="single"
-            selected={task.due ? fromISO(task.due) : undefined}
-            onSelect={(date) => setISO(date ?? new Date(), !date)}
+            mode="range"
+            selected={{
+              from: task.start ? fromISO(task.start) : undefined,
+              to: task.due ? fromISO(task.due) : undefined,
+            }}
+            onSelect={(range) => {
+              if (!range?.from) {
+                setISO(today, true)
+                return
+              }
+              const start = toISO(range.from)
+              const due = range.to ? toISO(range.to) : null
+              onUpdate({ start, due, hasDates: true })
+            }}
           />
         </div>
       </PopoverContent>
@@ -510,7 +521,7 @@ function TaskRow({
         >
           {task.title}
         </button>
-        {!done && task.due && (
+        {task.hasDates !== false && (task.start || task.due) && (
           <DateMenu task={task} onUpdate={(patch) => onUpdate(task.id, patch)} />
         )}
         {!done && project && projects.length > 0 && onMoveProject ? (
@@ -574,6 +585,7 @@ function TaskRow({
       {onDelete && (
         <AlertDialog.Root open={deleteOpen} onOpenChange={setDeleteOpen}>
           <AlertDialog.Portal>
+            {/* AlertDialog owns this full-screen backdrop. */}
             <AlertDialog.Backdrop className="fixed inset-0 z-50 bg-black/20 supports-backdrop-filter:backdrop-blur-xs" />
             <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-6 text-sm text-popover-foreground ring-1 ring-foreground/10 outline-none sm:max-w-md">
               <div className="flex flex-col gap-2">

@@ -89,6 +89,34 @@ export function formatUrgencyLabel(iso: string | null, today: Date = new Date())
   return `by ${base}${year}`
 }
 
+function formatShortDay(iso: string, today: Date): string {
+  const diff = daysUntil(iso, today)
+  if (diff === 0) return "Today"
+  if (diff === 1) return "Tomorrow"
+  if (diff === -1) return "Yesterday"
+  const [y, m, d] = iso.split("-").map(Number)
+  const date = new Date(y, m - 1, d)
+  const sameYear = date.getFullYear() === today.getFullYear()
+  const base = date.toLocaleDateString(undefined, { month: "short", day: "numeric" })
+  return sameYear ? base : `${base} ${date.getFullYear()}`
+}
+
+/** Date range pill label showing both start and due dates when present. */
+export function formatDateRangeLabel(
+  start: string | null | undefined,
+  due: string | null | undefined,
+  today: Date = new Date(),
+): string {
+  if (!start && !due) return "No date"
+  if (start && due) {
+    const startLabel = formatShortDay(start, today)
+    const dueLabel = formatShortDay(due, today)
+    return start === due ? dueLabel : `${startLabel} → ${dueLabel}`
+  }
+  if (start) return `From ${formatShortDay(start, today)}`
+  return `Due ${formatShortDay(due!, today)}`
+}
+
 /** Urgent means the end date is overdue, today, or tomorrow (diff <= 1). */
 export function isUrgent(due: string | null, today: Date = new Date()): boolean {
   const diff = daysUntil(due, today)

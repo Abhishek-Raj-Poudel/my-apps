@@ -10,7 +10,7 @@ import {
   type SubmitEvent,
 } from "react"
 import { AlertDialog } from "@base-ui/react/alert-dialog"
-import { Add01Icon, ArrowUp01Icon, XIcon, Tag01Icon } from "@hugeicons/core-free-icons"
+import { Add01Icon, ArrowUp01Icon, Folder01Icon, XIcon, Tag01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { CsvImportDialog } from "@/components/csv-import-dialog"
@@ -54,12 +54,14 @@ function TaskInputHighlight({
   inputRef,
   onChange,
   onKeyDown,
+  onCaretChange,
 }: {
   value: string
   tokens: TaskInputToken[]
   inputRef: React.RefObject<HTMLTextAreaElement | null>
-  onChange: (value: string) => void
+  onChange: (value: string, caret: number) => void
   onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void
+  onCaretChange?: (caret: number) => void
 }) {
   const mirrorRef = useRef<HTMLDivElement>(null)
   const ranges = useMemo(() => [...tokens].sort((a, b) => a.start - b.start), [tokens])
@@ -101,7 +103,15 @@ function TaskInputHighlight({
         ref={inputRef}
         rows={1}
         value={value}
-        onChange={(event) => onChange(event.target.value)}
+        onChange={(event) =>
+          onChange(event.target.value, event.target.selectionStart ?? event.target.value.length)
+        }
+        onClick={(event) =>
+          onCaretChange?.(event.currentTarget.selectionStart ?? event.currentTarget.value.length)
+        }
+        onKeyUp={(event) =>
+          onCaretChange?.(event.currentTarget.selectionStart ?? event.currentTarget.value.length)
+        }
         onKeyDown={onKeyDown}
         onScroll={(event) => {
           if (mirrorRef.current) mirrorRef.current.scrollTop = event.currentTarget.scrollTop
@@ -298,9 +308,40 @@ export function AddTaskDialog({
   const [addedLabels, setAddedLabels] = useState<string[]>([])
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [csvOpen, setCsvOpen] = useState(false)
+  const [caret, setCaret] = useState(0)
+  const [hashtagIndex, setHashtagIndex] = useState(0)
+  const [dismissedHashtagKey, setDismissedHashtagKey] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const hasText = draft.length > 0
   const parsed = useMemo(() => parseTaskInput(draft, referenceDate), [draft, referenceDate])
+
+  const activeHashtag = useMemo(() => {
+    const beforeCaret = draft.slice(0, caret)
+    const match = /(?:^|\s)#([^\s]*)$/.exec(beforeCaret)
+    if (!match) return null
+    const leadingSpace = match[0].length - match[1].length - 1
+    const tokenStart = match.index + leadingSpace
+    return { query: match[1], tokenStart, tokenEnd: caret }
+  }, [draft, caret])
+
+  const hashtagQuery = activeHashtag?.query.trim() ?? ""
+  const matchingProjects = useMemo(() => {
+    if (!activeHashtag) return []
+    const q = hashtagQuery.toLocaleLowerCase()
+    return projects.filter((p) => !p.archived && p.name.toLocaleLowerCase().includes(q))
+  }, [activeHashtag, hashtagQuery, projects])
+
+  const canCreateFromHashtag =
+    Boolean(activeHashtag) &&
+    hashtagQuery.length > 0 &&
+    !projects.some((p) => p.name.toLocaleLowerCase() === hashtagQuery.toLocaleLowerCase())
+
+  const hashtagKey = activeHashtag ? `${activeHashtag.tokenStart}:${activeHashtag.query}` : null
+  const hashtagOpen =
+    Boolean(activeHashtag) &&
+    hashtagKey !== dismissedHashtagKey &&
+    (matchingProjects.length > 0 || canCreateFromHashtag)
+  const hashtagOptionCount = matchingProjects.length + (canCreateFromHashtag ? 1 : 0)
 
   const parsedProject = parsed.project
     ? projects.find(
@@ -356,19 +397,40 @@ export function AddTaskDialog({
     textareaRef.current?.focus()
   }, [open])
 
-  function handleDraftChange(value: string) {
+  function handleDraftChange(value: string, nextCaret: number) {
     if (!draft) setReferenceDate(new Date())
     setDraft(value)
+    setCaret(nextCaret)
+    setHashtagIndex(0)
+    setDismissedHashtagKey(null)
   }
 
-  function updateDraftAndCaret(nextValue: string, caret: number) {
+  function updateDraftAndCaret(nextValue: string, nextCaret: number) {
     if (!draft) setReferenceDate(new Date())
     setDraft(nextValue)
+    setCaret(nextCaret)
     window.setTimeout(() => {
       const input = textareaRef.current
       input?.focus()
-      input?.setSelectionRange(caret, caret)
+      input?.setSelectionRange(nextCaret, nextCaret)
     }, 0)
+  }
+
+  function applyHashtagProject(projectId: string) {
+    if (!activeHashtag) return
+    const before = draft.slice(0, activeHashtag.tokenStart)
+    const after = draft.slice(activeHashtag.tokenEnd)
+    const combined = `${before}${after.startsWith(" ") && before.endsWith(" ") ? after.slice(1) : after}`
+    const nextCaret = Math.min(activeHashtag.tokenStart, combined.length)
+    handleProjectSelect(projectId)
+    setDismissedHashtagKey(null)
+    updateDraftAndCaret(combined, nextCaret)
+  }
+
+  function createAndApplyHashtagProject() {
+    if (!canCreateFromHashtag) return
+    const id = addProject(hashtagQuery)
+    applyHashtagProject(id)
   }
 
   function removeTokens(type: TaskInputToken["type"]) {
@@ -438,6 +500,34 @@ export function AddTaskDialog({
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.nativeEvent.isComposing) return
+    if (hashtagOpen && hashtagOptionCount > 0) {
+      if (event.key === "ArrowDown") {
+        event.preventDefault()
+        setHashtagIndex((i) => (i + 1) % hashtagOptionCount)
+        return
+      }
+      if (event.key === "ArrowUp") {
+        event.preventDefault()
+        setHashtagIndex((i) => (i - 1 + hashtagOptionCount) % hashtagOptionCount)
+        return
+      }
+      if ((event.key === "Enter" || event.key === "Tab") && !event.shiftKey) {
+        event.preventDefault()
+        const safeIndex = hashtagIndex % hashtagOptionCount
+        if (safeIndex < matchingProjects.length) {
+          applyHashtagProject(matchingProjects[safeIndex].id)
+        } else {
+          createAndApplyHashtagProject()
+        }
+        return
+      }
+      if (event.key === "Escape") {
+        event.preventDefault()
+        event.stopPropagation()
+        setDismissedHashtagKey(hashtagKey)
+        return
+      }
+    }
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault()
       event.currentTarget.form?.requestSubmit()
@@ -541,6 +631,7 @@ export function AddTaskDialog({
                   inputRef={textareaRef}
                   onChange={handleDraftChange}
                   onKeyDown={handleKeyDown}
+                  onCaretChange={setCaret}
                 />
               </div>
               {!hasText && (
@@ -559,6 +650,50 @@ export function AddTaskDialog({
                 />
               )}
             </div>
+
+            {hashtagOpen && (
+              <div
+                role="listbox"
+                aria-label="Select or create project"
+                className="mt-1.5 flex max-h-48 flex-col overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-md"
+              >
+                {matchingProjects.map((project, index) => (
+                  <button
+                    key={project.id}
+                    type="button"
+                    role="option"
+                    aria-selected={hashtagIndex % hashtagOptionCount === index}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => applyHashtagProject(project.id)}
+                    className={`flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm ${
+                      hashtagIndex % hashtagOptionCount === index
+                        ? "bg-accent text-accent-foreground"
+                        : "hover:bg-accent/60"
+                    }`}
+                  >
+                    <HugeiconsIcon icon={Folder01Icon} aria-hidden="true" className="size-4" />
+                    <span className="truncate">{project.name}</span>
+                  </button>
+                ))}
+                {canCreateFromHashtag && (
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={hashtagIndex % hashtagOptionCount === matchingProjects.length}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={createAndApplyHashtagProject}
+                    className={`flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm ${
+                      hashtagIndex % hashtagOptionCount === matchingProjects.length
+                        ? "bg-accent text-accent-foreground"
+                        : "hover:bg-accent/60"
+                    }`}
+                  >
+                    <HugeiconsIcon icon={Add01Icon} aria-hidden="true" className="size-4" />
+                    <span className="truncate">Create project &quot;{hashtagQuery}&quot;</span>
+                  </button>
+                )}
+              </div>
+            )}
 
             <div
               className={`grid ${hasText ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
@@ -659,6 +794,7 @@ export function AddTaskDialog({
       <AlertDialog.Root open={confirmDiscard} onOpenChange={setConfirmDiscard}>
         <AlertDialog.Portal>
           {/* The alert dialog backdrop must cover the viewport to block interaction while confirming draft discard. */}
+          {/* AlertDialog owns this full-screen backdrop. */}
           <AlertDialog.Backdrop className="fixed inset-0 z-50 bg-black/20 supports-backdrop-filter:backdrop-blur-xs" />
           <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 bg-popover p-4 text-sm text-popover-foreground outline-none sm:max-w-md">
             <div className="flex flex-col gap-2">
