@@ -26,8 +26,9 @@
 | Passwordless Email Auth + Dev Test Mode | Implemented | Supabase OTP/magic link + `tasks-test-mode` cookie in dev |
 | Today View (2×2 Eisenhower Matrix) | Implemented | Overdue & today tasks, drag-and-drop between quadrants |
 | Inbox & Custom Projects | Implemented | Default non-deletable Inbox + user-created projects |
-| Project List, Kanban Board & Gantt Timeline | Implemented | Custom columns, drag-and-drop, subtasks, inline editing |
+| Project List, Kanban Board & Gantt Timeline | Implemented | Custom columns, drag-and-drop, subtasks, inline editing, start/due date ranges |
 | Archive & Undo/Redo History | Implemented | Archive/unarchive projects; 50-step in-memory undo/redo |
+| Quick Add Project Suggestions | Implemented | `#` opens matching projects and a create-project option |
 | CSV / Markdown Import & Export | Implemented | Export CSV/Markdown; import CSV (subtasks flatten on import) |
 | AI Brain Dump | Implemented | Natural-language extraction via OpenAI-compatible API or dev mock |
 | Offline PWA & Local Cache | Implemented | Service worker (`public/sw.js`) + `localStorage` cache |

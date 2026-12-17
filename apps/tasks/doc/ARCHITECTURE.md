@@ -44,7 +44,7 @@ flowchart LR
 | `proxy.ts`, `lib/supabase/proxy.ts` | Next.js request proxy refreshing Supabase auth session cookies |
 | `components/app/shell.tsx`, `mobile-dock.tsx` | Authenticated chrome: collapsible sidebar, project CRUD, dialogs, single sync/Realtime owner |
 | `components/views/` | Route-level client views (`TodayView`, `InboxView`, `ProjectView`, `ArchiveView`) |
-| `components/task-list.tsx`, `task-board.tsx`, `task-gantt.tsx`, `task-dialog.tsx` | 2×2 Kanban matrix, Kanban board, Gantt chart, and task detail modal |
+| `components/task-list.tsx`, `task-board.tsx`, `task-gantt.tsx`, `task-dialog.tsx`, `add-task-dialog.tsx` | 2×2 matrix and project board, Gantt chart, task detail modal, and Quick Add project suggestions |
 | `components/ui/`, `components/reui/` | shadcn/ui and ReUI primitives (`Kanban`, `Gantt`, `Sidebar`, `Dialog`, etc.) |
 | `lib/tasks/` | Core client architecture: `model.ts`, `domain.ts`, `store.ts`, `mutations.ts`, `index.ts` |
 | `lib/supabase/` | Browser (`client.ts`), Server (`server.ts`), and Proxy (`proxy.ts`) Supabase clients |
@@ -83,7 +83,9 @@ flowchart LR
 | `public.tasks` | `id`, `project_id`, `parent_id`, `title`, `description`, `status_key`, `priority`, `labels`, `has_dates`, `start_date`, `due_date`, `position` | Recursive subtasks via `parent_id` |
 
 > [!WARNING]
-> **NEEDS VERIFICATION:** The initial `CREATE TABLE` statements, primary/foreign key definitions, and Row-Level Security (RLS) policies for `projects`, `project_columns`, and `tasks` are **not** stored in `apps/tasks/supabase/migrations/`. Only incremental migrations (`20261109000000` through `20261213000000`) exist in the repository.
+> **NEEDS VERIFICATION:** The initial `CREATE TABLE` statements, primary/foreign key definitions, and Row-Level Security (RLS) policies for `projects`, `project_columns`, and `tasks` are **not** stored in `apps/tasks/supabase/migrations/`. Incremental migrations are stored in the repository.
+
+`20261217000000_fix_project_columns_fk.sql` replaces the snapshot RPC to upsert status columns before task writes and remove obsolete columns after task writes, preserving the `(project_id, status_key)` foreign key during column edits.
 
 ### Indexes (Added in `20261213000000_optimize_project_sync.sql`)
 - `projects_owner_sort_idx` on `public.projects (owner_id, sort_order)`

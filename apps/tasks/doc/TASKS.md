@@ -17,11 +17,18 @@
 
 ## In Progress
 
-- None (documentation baseline complete).
+- None.
+
+## Recently Addressed
+
+- Fixed project snapshot ordering so tasks move to valid status columns before removed columns are deleted (`20261217000000_fix_project_columns_fk.sql`).
+- Quick Add `#` suggestions select existing projects or create a new project.
+- Task rows show start and due dates together, including completed tasks.
 
 ## Next Up
 
 - [ ] **Verify remote Supabase migration status:** Confirm `supabase/migrations/20261213000000_optimize_project_sync.sql` is applied on the live Supabase project (`NEEDS VERIFICATION`).
+- [ ] **Verify the latest project snapshot migration:** Confirm `20261217000000_fix_project_columns_fk.sql` is applied on the live Supabase project.
 - [ ] **Capture base database schema in migrations:** Dump/export the initial `CREATE TABLE` statements and RLS policies for `projects`, `project_columns`, and `tasks` into `supabase/migrations/` so a fresh Supabase project can be bootstrapped from git.
 - [ ] **Clean up or archive outdated planning docs:** Review `HANDOVER.md` (lists Next `16.4.4`, `pnpm@12.15.0`, and omits AI Brain Dump, Archive, 2×2 Kanban matrix, and `sw.js`), `PLAN.md`, `ISSUE.md`, and `FEATURE_PLAN.md`.
 

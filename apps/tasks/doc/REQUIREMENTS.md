@@ -42,6 +42,8 @@
 ### 4. Task Editing, Subtasks & Actions
 - **Implemented:**
   - **Quick Add** (`AddTaskDialog`): natural-language parsing via `parseQuick` (`chrono-node` + regex) for dates, priorities (`p1`–`p4` / `!1`–`!4`), `#project`, and `@label` ([lib/parse-task-input.ts](../lib/parse-task-input.ts)).
+  - Typing `#` in Quick Add offers matching existing projects and an option to create the typed project; arrows, Enter, Tab, and Escape work from the input.
+  - Task rows show both start and due dates as a date-range label when both exist, including completed tasks.
   - **Task Detail Dialog** (`?task=<id>`): inline title, TipTap rich-text/Markdown description, nested subtasks, date range picker, status selector, priority picker, label picker, duplicate, copy link, move to project, and delete.
   - **Row & Context Menu:** Checkbox toggles completion; right-click context menu edits Date, Priority (`1`–`4`), Labels, Move to project, and Delete.
   - **Undo / Redo:** In-memory stack (limit `50` entries), `Cmd/Ctrl + Z` / `Cmd/Ctrl + Shift + Z`, and clickable History list in sidebar ([lib/tasks/store.ts](../lib/tasks/store.ts)).

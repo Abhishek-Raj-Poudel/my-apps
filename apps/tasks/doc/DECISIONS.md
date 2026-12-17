@@ -30,6 +30,11 @@
 - **Consequences:** No time-of-day scheduling or reminders yet.
 - **Status:** Active.
 
+### 2a. Show Task Date Ranges in Rows
+- **Decision:** Task rows show the start and due date together when both are set, including for completed tasks.
+- **Why:** Both ends of a task's schedule should be visible without opening its detail dialog.
+- **Status:** Active.
+
 ### 3. Custom `useSyncExternalStore` Store + `localStorage` Cache
 - **Decision:** Use a module-level store (`lib/tasks/store.ts`) backed by `localStorage` (`tasks.projects.cache.<userId>`) instead of Redux, Zustand, or TanStack Query.
 - **Why:** Zero extra dependencies, synchronous `useLayoutEffect` hydration before first paint, and offline PWA reads (**NEEDS CONFIRMATION** on original library evaluation).

@@ -12,6 +12,7 @@
 
 ## Unreleased / Documentation Baseline (2026-12-17)
 
+- Fixed project snapshot ordering for the status-column foreign key, added Quick Add project suggestions for `#`, and showed task start/due ranges on active and completed task rows.
 - Added comprehensive project documentation (`PROJECT.md`, `REQUIREMENTS.md`, `ARCHITECTURE.md`, `DECISIONS.md`, `TASKS.md`, `CHANGELOG.md`) and updated `AGENTS.md`.
 - Made desktop sidebar collapsible (`collapsible="icon"`), added desktop `SidebarTrigger` and `SidebarRail` (`components/app/shell.tsx`).
 - Added Priority (`1`–`4`) to the task right-click context menu and removed the checkbox priority dropdown (`components/task-list.tsx`).
