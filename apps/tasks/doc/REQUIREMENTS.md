@@ -15,6 +15,7 @@
 ## Feature Modules
 
 ### 1. Authentication & Test Mode
+
 - **Implemented:**
   - Passwordless email OTP / magic link via `supabase.auth.signInWithOtp` ([components/sign-in-form.tsx](../components/sign-in-form.tsx)).
   - Callback route exchanges code for a session ([app/auth/callback/route.ts](../app/auth/callback/route.ts)).
@@ -22,6 +23,7 @@
 - **Not Implemented:** Passwords, OAuth providers, user profiles table, multi-user permissions.
 
 ### 2. Today View (Eisenhower Matrix)
+
 - **Implemented:**
   - Filters across all non-archived projects for unfinished tasks where `hasDates !== false` and either `due < today` (overdue) or `start <= today && (due === null || due >= today)` ([lib/tasks/domain.ts](../lib/tasks/domain.ts)).
   - Groups tasks into a **2×2 Eisenhower Matrix** ([components/task-list.tsx](../components/task-list.tsx), [lib/task-row-utils.ts](../lib/task-row-utils.ts)):
@@ -33,6 +35,7 @@
   - Completed tasks collapse into a separate **Completed** section below the matrix.
 
 ### 3. Inbox & Project Management
+
 - **Implemented:**
   - **Inbox** (`/inbox`) renders the default project (`isDefault: true`).
   - **Projects** (`/projects/[projectId]`): create, rename, reorder (drag-and-drop in sidebar), archive/unarchive (`/archive`), and delete (with confirmation dialog; Inbox cannot be deleted or archived).
@@ -40,15 +43,19 @@
   - Custom board columns: add, reorder, and remove columns (tasks in a removed column move to an adjacent column).
 
 ### 4. Task Editing, Subtasks & Actions
+
 - **Implemented:**
   - **Quick Add** (`AddTaskDialog`): natural-language parsing via `parseQuick` (`chrono-node` + regex) for dates, priorities (`p1`–`p4` / `!1`–`!4`), `#project`, and `@label` ([lib/parse-task-input.ts](../lib/parse-task-input.ts)).
   - Typing `#` in Quick Add offers matching existing projects and an option to create the typed project; arrows, Enter, Tab, and Escape work from the input.
+  - Global task search opens from the authenticated sidebar or `⌘K` / `Ctrl+K`, searches title, project name, and labels across active projects including completed tasks and subtasks, and opens the selected task.
+  - Quick Add warns about exact title matches and titles with at least 0.82 Damerau–Levenshtein similarity (normalized title length at least five); users can open a match or choose **Add anyway**. Archived projects are excluded.
   - Task rows show both start and due dates as a date-range label when both exist, including completed tasks.
   - **Task Detail Dialog** (`?task=<id>`): inline title, TipTap rich-text/Markdown description, nested subtasks, date range picker, status selector, priority picker, label picker, duplicate, copy link, move to project, and delete.
   - **Row & Context Menu:** Checkbox toggles completion; right-click context menu edits Date, Priority (`1`–`4`), Labels, Move to project, and Delete.
   - **Undo / Redo:** In-memory stack (limit `50` entries), `Cmd/Ctrl + Z` / `Cmd/Ctrl + Shift + Z`, and clickable History list in sidebar ([lib/tasks/store.ts](../lib/tasks/store.ts)).
 
 ### 5. AI Brain Dump
+
 - **Implemented:**
   - Multi-line dump dialog ([components/ai/brain-dump-dialog.tsx](../components/ai/brain-dump-dialog.tsx)) sends text + current projects to `POST /api/ai/brain-dump`.
   - Server verifies project ownership against Supabase RLS, rate-limits (`12` requests / `60s` per user), and calls an OpenAI-compatible chat-completions API (`AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`, optional `AI_FALLBACK_MODEL`).
@@ -56,6 +63,7 @@
   - Preview UI lets the user review/edit drafts before committing them to the store.
 
 ### 6. Import, Export & PWA
+
 - **Implemented:**
   - **Export:** CSV and Markdown download per project or Inbox ([lib/export-tasks.ts](../lib/export-tasks.ts)).
   - **Import:** CSV import maps columns, creates missing projects, and updates or adds tasks ([lib/parse-csv.ts](../lib/parse-csv.ts)).
@@ -68,14 +76,14 @@
 
 ## Business Rules (Verified in Code)
 
-| Rule | Where Enforced |
-| --- | --- |
-| Priorities are `1` (High), `2` (Medium), `3` (Low), `4` (None) | `lib/tasks/model.ts` |
-| Setting priority to `1` without a `due` date auto-sets `due = start` | `lib/tasks/mutations.ts` (`updateTask`) |
-| `due` cannot be earlier than `start` (clamped to `start`) | `lib/tasks/mutations.ts` (`updateTask`) |
-| Subtask `start`/`due` dates clamp inside parent's date range when added | `lib/tasks/mutations.ts` (`addSubtask`) |
-| Dates are local `YYYY-MM-DD` strings (never UTC timestamps) | `lib/tasks/domain.ts` |
-| Default project (`Inbox`) cannot be deleted or archived | `lib/tasks/mutations.ts`, `components/app/shell.tsx` |
+| Rule                                                                       | Where Enforced                                                 |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Priorities are `1` (High), `2` (Medium), `3` (Low), `4` (None)             | `lib/tasks/model.ts`                                           |
+| Setting priority to `1` without a `due` date auto-sets `due = start`       | `lib/tasks/mutations.ts` (`updateTask`)                        |
+| `due` cannot be earlier than `start` (clamped to `start`)                  | `lib/tasks/mutations.ts` (`updateTask`)                        |
+| Subtask `start`/`due` dates clamp inside parent's date range when added    | `lib/tasks/mutations.ts` (`addSubtask`)                        |
+| Dates are local `YYYY-MM-DD` strings (never UTC timestamps)                | `lib/tasks/domain.ts`                                          |
+| Default project (`Inbox`) cannot be deleted or archived                    | `lib/tasks/mutations.ts`, `components/app/shell.tsx`           |
 | Optimistic concurrency uses `revision` on `projects` (`40001` on mismatch) | `supabase/migrations/20261213000000_optimize_project_sync.sql` |
 
 ---

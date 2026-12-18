@@ -21,6 +21,8 @@
 
 ## Recently Addressed
 
+- Added global search for active-project tasks and advisory exact/typo-close duplicate warnings in Quick Add.
+
 - Fixed project snapshot ordering so tasks move to valid status columns before removed columns are deleted (`20261217000000_fix_project_columns_fk.sql`).
 - Quick Add `#` suggestions select existing projects or create a new project.
 - Task rows show start and due dates together, including completed tasks.
@@ -37,7 +39,7 @@
 - **CSV import loses subtask hierarchy:** `exportProjectCsv` writes a `parent` column, but `parseCsv` / `importTasksByProject` imports subtasks as top-level tasks (`lib/parse-csv.ts`, `lib/tasks/mutations.ts`).
 - **In-memory rate limiter in Brain Dump:** `hits` `Map` in `app/api/ai/brain-dump/route.ts` is per-process and resets on server restart/cold start.
 - **In-memory undo/redo history:** `undoStack` / `redoStack` in `lib/tasks/store.ts` are lost on page refresh.
-- **Offline write queue is in-memory:** `pendingWrites` in `lib/tasks/store.ts` holds async closures; if the user closes the browser tab while offline with unsynced edits, those pending writes are not persisted to IndexedDB/localStorage for replay on next launch (though the edited state itself *is* in `localStorage` cache).
+- **Offline write queue is in-memory:** `pendingWrites` in `lib/tasks/store.ts` holds async closures; if the user closes the browser tab while offline with unsynced edits, those pending writes are not persisted to IndexedDB/localStorage for replay on next launch (though the edited state itself _is_ in `localStorage` cache).
 - **Single-key `localStorage` cache:** `tasks.projects.cache.<userId>` stores all projects in one JSON string; very large task histories could eventually approach browser `localStorage` limits (~5MB).
 - **Project-level snapshot locking:** `save_project_snapshot` locks/versions at the whole-project level (`revision`), which will cause frequent conflicts if multiple users edit different tasks in the same project later.
 - **Missing UI/component tests:** Unit tests cover `lib/` (`54` tests across `9` files), but there are no automated component/E2E tests for views, drag-and-drop, or `sw.js`.

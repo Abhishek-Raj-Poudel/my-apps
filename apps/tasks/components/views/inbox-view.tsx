@@ -275,6 +275,11 @@ export function InboxView({ userId, testMode = false }: { userId: string; testMo
         projects={projects}
         defaultProjectId={defaultProject.id}
         onProjectCreated={(pid) => router.push(`/projects/${pid}`)}
+        onTaskOpen={(project, taskId) =>
+          router.push(
+            `${project.isDefault ? "/inbox" : "/projects/" + encodeURIComponent(project.id)}?task=${encodeURIComponent(taskId)}`,
+          )
+        }
       />
       <CsvImportDialog
         open={importOpen}

@@ -468,6 +468,11 @@ export function ProjectView({
         projects={projects}
         defaultProjectId={activeProject.id}
         onProjectCreated={(pid) => router.push("/projects/" + pid)}
+        onTaskOpen={(project, taskId) =>
+          router.push(
+            `${project.isDefault ? "/inbox" : "/projects/" + encodeURIComponent(project.id)}?task=${encodeURIComponent(taskId)}`,
+          )
+        }
       />
       <CsvImportDialog
         open={importOpen}

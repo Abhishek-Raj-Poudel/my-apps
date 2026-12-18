@@ -34,34 +34,35 @@ flowchart LR
 
 ## Application Structure
 
-| Directory / File | Responsibility |
-| --- | --- |
-| `app/layout.tsx`, `app/globals.css` | Root HTML, fonts/tokens (`@repo/tokens`), `corner-shape: squircle`, `Toaster`, `SwRegister` |
-| `app/page.tsx`, `app/auth/callback/route.ts` | Sign-in entry point and Supabase OTP code exchange |
-| `app/(app)/layout.tsx` | Server auth gate (`getViewer()`), redirects unauthenticated users to `/`, mounts `AppShell` |
-| `app/(app)/today`, `inbox`, `archive`, `projects/[projectId]` | Route pages rendering client views (`TodayView`, `InboxView`, `ArchiveView`, `ProjectView`) |
-| `app/api/ai/brain-dump/route.ts` | Server endpoint for AI task extraction (auth, rate limit, RLS project check, LLM call) |
-| `proxy.ts`, `lib/supabase/proxy.ts` | Next.js request proxy refreshing Supabase auth session cookies |
-| `components/app/shell.tsx`, `mobile-dock.tsx` | Authenticated chrome: collapsible sidebar, project CRUD, dialogs, single sync/Realtime owner |
-| `components/views/` | Route-level client views (`TodayView`, `InboxView`, `ProjectView`, `ArchiveView`) |
+| Directory / File                                                                                         | Responsibility                                                                                  |
+| -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `app/layout.tsx`, `app/globals.css`                                                                      | Root HTML, fonts/tokens (`@repo/tokens`), `corner-shape: squircle`, `Toaster`, `SwRegister`     |
+| `app/page.tsx`, `app/auth/callback/route.ts`                                                             | Sign-in entry point and Supabase OTP code exchange                                              |
+| `app/(app)/layout.tsx`                                                                                   | Server auth gate (`getViewer()`), redirects unauthenticated users to `/`, mounts `AppShell`     |
+| `app/(app)/today`, `inbox`, `archive`, `projects/[projectId]`                                            | Route pages rendering client views (`TodayView`, `InboxView`, `ArchiveView`, `ProjectView`)     |
+| `app/api/ai/brain-dump/route.ts`                                                                         | Server endpoint for AI task extraction (auth, rate limit, RLS project check, LLM call)          |
+| `proxy.ts`, `lib/supabase/proxy.ts`                                                                      | Next.js request proxy refreshing Supabase auth session cookies                                  |
+| `components/app/shell.tsx`, `mobile-dock.tsx`                                                            | Authenticated chrome: collapsible sidebar, project CRUD, dialogs, single sync/Realtime owner    |
+| `components/views/`                                                                                      | Route-level client views (`TodayView`, `InboxView`, `ProjectView`, `ArchiveView`)               |
 | `components/task-list.tsx`, `task-board.tsx`, `task-gantt.tsx`, `task-dialog.tsx`, `add-task-dialog.tsx` | 2×2 matrix and project board, Gantt chart, task detail modal, and Quick Add project suggestions |
-| `components/ui/`, `components/reui/` | shadcn/ui and ReUI primitives (`Kanban`, `Gantt`, `Sidebar`, `Dialog`, etc.) |
-| `lib/tasks/` | Core client architecture: `model.ts`, `domain.ts`, `store.ts`, `mutations.ts`, `index.ts` |
-| `lib/supabase/` | Browser (`client.ts`), Server (`server.ts`), and Proxy (`proxy.ts`) Supabase clients |
-| `public/sw.js` | Service Worker for offline static assets and stale-while-revalidate page shell |
-| `supabase/migrations/` | Incremental SQL migrations (`20261109`–`20261213`) |
+| `components/ui/`, `components/reui/`                                                                     | shadcn/ui and ReUI primitives (`Kanban`, `Gantt`, `Sidebar`, `Dialog`, etc.)                    |
+| `lib/tasks/`                                                                                             | Core client architecture: `model.ts`, `domain.ts`, `store.ts`, `mutations.ts`, `index.ts`       |
+| `lib/supabase/`                                                                                          | Browser (`client.ts`), Server (`server.ts`), and Proxy (`proxy.ts`) Supabase clients            |
+| `public/sw.js`                                                                                           | Service Worker for offline static assets and stale-while-revalidate page shell                  |
+| `supabase/migrations/`                                                                                   | Incremental SQL migrations (`20261109`–`20261213`)                                              |
 
 ---
 
 ## Frontend & State Architecture
 
 - **State management:** Custom external store in [lib/tasks/store.ts](../lib/tasks/store.ts) exposed via `useProjects()`, `useSyncStatus()`, and `useTaskHistory()` (`useSyncExternalStore`).
+- **Search:** Global task search and Quick Add duplicate suggestions are pure local projections of the hydrated project tree (`lib/task-search.ts`); they add no database queries or API contracts.
 - **Mutation flow:**
   1. UI calls a helper in [lib/tasks/mutations.ts](../lib/tasks/mutations.ts) (e.g., `updateTask`, `addTask`, `moveTask`).
   2. Mutation builds a new `Project[]` array and calls `commit(next)`.
   3. `commit()` records undo history, updates `projects` in memory, notifies React subscribers, saves to `localStorage` (`tasks.projects.cache.<userId>`), and enqueues a background Supabase write.
 - **Write coalescing & retry:**
-  - `enqueueWrite` replaces any *queued* (not-yet-running) write for the same `projectId` so rapid clicks don't spam Postgres.
+  - `enqueueWrite` replaces any _queued_ (not-yet-running) write for the same `projectId` so rapid clicks don't spam Postgres.
   - Failed network writes retry with exponential backoff (`2s` → `30s`) and automatically retry on `window` `online`.
   - Revision conflicts (`40001` / `"changed on another device"`) drop the conflicted write, store the label in `sessionStorage`, and prompt the user to reload.
 
@@ -70,17 +71,18 @@ flowchart LR
 ## Backend & Database Architecture
 
 ### Supabase Communication
+
 - **Reads:** `fetchProjectsFromSupabase(userId)` runs 3 parallel queries (`projects`, `project_columns`, `tasks`) once per session (or on explicit retry / remote Realtime change).
 - **Writes:** `writeProjectSnapshot` calls the Postgres RPC `save_project_snapshot(p_project, p_expected_revision, p_sort_order)`. Deletions call `supabase.from("projects").delete().eq("id", id)`.
 - **Realtime:** `AppShell` subscribes once to `postgres_changes` on `public.projects` (`filter: "owner_id=eq." + userId`). It only triggers a reload if an incoming `revision` is newer than the local `revisions` map after in-flight writes finish.
 
 ### Known Tables & Columns (Verified from Queries & Migrations)
 
-| Table | Known Columns | Notes |
-| --- | --- | --- |
-| `public.projects` | `id`, `owner_id`, `name`, `is_default`, `archived`, `sort_order`, `revision` | `replica identity default`; `owner_id` ties project to `auth.uid()` |
-| `public.project_columns` | `project_id`, `key`, `label`, `position` | Ordered board columns per project |
-| `public.tasks` | `id`, `project_id`, `parent_id`, `title`, `description`, `status_key`, `priority`, `labels`, `has_dates`, `start_date`, `due_date`, `position` | Recursive subtasks via `parent_id` |
+| Table                    | Known Columns                                                                                                                                  | Notes                                                               |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `public.projects`        | `id`, `owner_id`, `name`, `is_default`, `archived`, `sort_order`, `revision`                                                                   | `replica identity default`; `owner_id` ties project to `auth.uid()` |
+| `public.project_columns` | `project_id`, `key`, `label`, `position`                                                                                                       | Ordered board columns per project                                   |
+| `public.tasks`           | `id`, `project_id`, `parent_id`, `title`, `description`, `status_key`, `priority`, `labels`, `has_dates`, `start_date`, `due_date`, `position` | Recursive subtasks via `parent_id`                                  |
 
 > [!WARNING]
 > **NEEDS VERIFICATION:** The initial `CREATE TABLE` statements, primary/foreign key definitions, and Row-Level Security (RLS) policies for `projects`, `project_columns`, and `tasks` are **not** stored in `apps/tasks/supabase/migrations/`. Incremental migrations are stored in the repository.
@@ -88,6 +90,7 @@ flowchart LR
 `20261217000000_fix_project_columns_fk.sql` replaces the snapshot RPC to upsert status columns before task writes and remove obsolete columns after task writes, preserving the `(project_id, status_key)` foreign key during column edits.
 
 ### Indexes (Added in `20261213000000_optimize_project_sync.sql`)
+
 - `projects_owner_sort_idx` on `public.projects (owner_id, sort_order)`
 - `project_columns_project_pos_idx` on `public.project_columns (project_id, position)`
 - `tasks_project_pos_idx` on `public.tasks (project_id, position)`

@@ -10,7 +10,13 @@ import {
   type SubmitEvent,
 } from "react"
 import { AlertDialog } from "@base-ui/react/alert-dialog"
-import { Add01Icon, ArrowUp01Icon, Folder01Icon, XIcon, Tag01Icon } from "@hugeicons/core-free-icons"
+import {
+  Add01Icon,
+  ArrowUp01Icon,
+  Folder01Icon,
+  XIcon,
+  Tag01Icon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { CsvImportDialog } from "@/components/csv-import-dialog"
@@ -47,6 +53,7 @@ import {
   type Project,
 } from "@/lib/tasks"
 import { parseTaskInput, type TaskInputToken } from "@/lib/parse-task-input"
+import { findSimilarTasks } from "@/lib/task-search"
 
 function TaskInputHighlight({
   value,
@@ -291,12 +298,14 @@ export function AddTaskDialog({
   projects,
   defaultProjectId,
   onProjectCreated,
+  onTaskOpen,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   projects: Project[]
   defaultProjectId?: string
   onProjectCreated: (projectId: string) => void
+  onTaskOpen: (project: Project, taskId: string) => void
 }) {
   const [draft, setDraft] = useState("")
   const [referenceDate, setReferenceDate] = useState(() => new Date(2000, 0, 1))
@@ -307,6 +316,7 @@ export function AddTaskDialog({
   const [startOverride, setStartOverride] = useState<string | null>(null)
   const [addedLabels, setAddedLabels] = useState<string[]>([])
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [duplicatePrompt, setDuplicatePrompt] = useState(false)
   const [csvOpen, setCsvOpen] = useState(false)
   const [caret, setCaret] = useState(0)
   const [hashtagIndex, setHashtagIndex] = useState(0)
@@ -378,6 +388,10 @@ export function AddTaskDialog({
     [projects],
   )
   const canSubmit = Boolean(parsed.title.trim())
+  const similarTasks = useMemo(
+    () => findSimilarTasks(projects, parsed.title),
+    [projects, parsed.title],
+  )
   // Same rule as the priority picker: the control stays visible while the
   // value exists in the draft (typed "@tag" or added via the dropdown), and
   // also while a tag is being typed ("@" not yet a complete token).
@@ -400,6 +414,7 @@ export function AddTaskDialog({
   function handleDraftChange(value: string, nextCaret: number) {
     if (!draft) setReferenceDate(new Date())
     setDraft(value)
+    setDuplicatePrompt(false)
     setCaret(nextCaret)
     setHashtagIndex(0)
     setDismissedHashtagKey(null)
@@ -537,9 +552,13 @@ export function AddTaskDialog({
     }
   }
 
-  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault()
+  function handleSubmit(event?: SubmitEvent<HTMLFormElement>, forceDuplicate = false) {
+    event?.preventDefault()
     if (!canSubmit) return
+    if (!forceDuplicate && similarTasks.length > 0) {
+      setDuplicatePrompt(true)
+      return
+    }
 
     let projectId = ""
     let project = selectedProject
@@ -592,6 +611,7 @@ export function AddTaskDialog({
     })
 
     setDraft("")
+    setDuplicatePrompt(false)
     setProjectOverride(projectId)
     setDateOverride(undefined)
     setPriorityOverride(undefined)
@@ -780,6 +800,44 @@ export function AddTaskDialog({
               </div>
             </div>
           </form>
+          {duplicatePrompt && similarTasks.length > 0 && (
+            <div className="flex flex-col gap-2 border-t pt-3" role="alert">
+              <p className="text-sm font-medium">Similar tasks already exist</p>
+              <ul className="flex max-h-32 flex-col gap-1 overflow-y-auto">
+                {similarTasks.slice(0, 5).map(({ task, project }) => (
+                  <li
+                    key={`${project.id}:${task.id}`}
+                    className="flex min-w-0 items-center justify-between gap-2 text-sm"
+                  >
+                    <span className="min-w-0 truncate">
+                      {task.title} <span className="text-muted-foreground">· {project.name}</span>
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        onOpenChange(false)
+                        onTaskOpen(project, task.id)
+                      }}
+                    >
+                      Open
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleSubmit(undefined, true)}
+                >
+                  Add anyway
+                </Button>
+              </div>
+            </div>
+          )}
           <div
             id="quick-add-parsed-values"
             className="sr-only"

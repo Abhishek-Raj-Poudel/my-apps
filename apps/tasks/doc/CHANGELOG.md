@@ -12,6 +12,8 @@
 
 ## Unreleased / Documentation Baseline (2026-12-17)
 
+- Added authenticated global task search with `⌘K` / `Ctrl+K`, nested/completed task results, and Quick Add duplicate suggestions with an explicit **Add anyway** action.
+
 - Fixed project snapshot ordering for the status-column foreign key, added Quick Add project suggestions for `#`, and showed task start/due ranges on active and completed task rows.
 - Added comprehensive project documentation (`PROJECT.md`, `REQUIREMENTS.md`, `ARCHITECTURE.md`, `DECISIONS.md`, `TASKS.md`, `CHANGELOG.md`) and updated `AGENTS.md`.
 - Made desktop sidebar collapsible (`collapsible="icon"`), added desktop `SidebarTrigger` and `SidebarRail` (`components/app/shell.tsx`).

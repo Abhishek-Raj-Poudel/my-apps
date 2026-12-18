@@ -13,6 +13,7 @@ import {
   DragDropVerticalIcon,
   SparklesIcon,
   HistoryIcon,
+  Search01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
@@ -95,6 +96,7 @@ import {
 import { useTodayISO } from "@/hooks/use-today-iso"
 import { MobileDock } from "@/components/app/mobile-dock"
 import { AddTaskDialog } from "@/components/add-task-dialog"
+import { TaskSearchDialog } from "@/components/app/task-search-dialog"
 
 function SortableProjectItem({
   project,
@@ -174,6 +176,7 @@ export function AppShell({
   const [addProjectOpen, setAddProjectOpen] = useState(false)
   const [newProject, setNewProject] = useState("")
   const [addTaskOpen, setAddTaskOpen] = useState(false)
+  const [taskSearchOpen, setTaskSearchOpen] = useState(false)
   const [brainDumpOpen, setBrainDumpOpen] = useState(false)
   const [editProjectOpen, setEditProjectOpen] = useState(false)
   const [editingProjectId, setEditingProjectId] = useState<string | null>(null)
@@ -203,6 +206,13 @@ export function AppShell({
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        const target = event.target as HTMLElement | null
+        if (target?.closest("input, textarea, select, [contenteditable='true']")) return
+        event.preventDefault()
+        setTaskSearchOpen(true)
+        return
+      }
       if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "z") return
       const target = event.target as HTMLElement | null
       if (target?.closest("input, textarea, select, [contenteditable='true']")) return
@@ -310,6 +320,15 @@ export function AppShell({
           <SidebarGroup>
             <SidebarGroupContent>
               <SidebarMenu>
+                <SidebarMenuItem>
+                  <SidebarMenuButton type="button" onClick={() => setTaskSearchOpen(true)}>
+                    <HugeiconsIcon icon={Search01Icon} aria-hidden="true" />
+                    <span>Search tasks</span>
+                    <span className="ml-auto text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
+                      ⌘K
+                    </span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
                 <SidebarMenuItem>
                   <SidebarMenuButton type="button" onClick={() => setAddTaskOpen(true)}>
                     <HugeiconsIcon icon={Add01Icon} aria-hidden="true" />
@@ -520,6 +539,19 @@ export function AppShell({
         projects={projects}
         defaultProjectId={projectId ?? defaultProject?.id}
         onProjectCreated={(pid) => router.push("/projects/" + pid)}
+        onTaskOpen={(project, taskId) => {
+          const path = project.isDefault ? "/inbox" : "/projects/" + encodeURIComponent(project.id)
+          router.push(`${path}?task=${encodeURIComponent(taskId)}`)
+        }}
+      />
+      <TaskSearchDialog
+        open={taskSearchOpen}
+        onOpenChange={setTaskSearchOpen}
+        projects={projects}
+        onOpenTask={(project, taskId) => {
+          const path = project.isDefault ? "/inbox" : "/projects/" + encodeURIComponent(project.id)
+          router.push(`${path}?task=${encodeURIComponent(taskId)}`)
+        }}
       />
       <BrainDumpDialog open={brainDumpOpen} onOpenChange={setBrainDumpOpen} />
       <Dialog open={editProjectOpen} onOpenChange={setEditProjectOpen}>
