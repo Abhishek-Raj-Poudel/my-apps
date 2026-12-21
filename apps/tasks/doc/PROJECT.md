@@ -32,6 +32,7 @@
 | Global Task Search & Duplicate Warnings     | Implemented             | Search active-project tasks from any authenticated page; Quick Add warns about exact or typo-close titles |
 | CSV / Markdown Import & Export              | Implemented             | Export CSV/Markdown; import CSV (subtasks flatten on import)                                              |
 | AI Brain Dump                               | Implemented             | Natural-language extraction via OpenAI-compatible API or dev mock                                         |
+| Issue Reports / Feature Requests            | Implemented             | Signed-in users submit bugs or ideas and read all reports in one shared dialog (`public.issue_reports`)   |
 | Offline PWA & Local Cache                   | Implemented             | Service worker (`public/sw.js`) + `localStorage` cache                                                    |
 | Team Collaboration / Shared Projects        | **Planned (Not Built)** | Single `owner_id` only; no teams, invites, or permissions                                                 |
 

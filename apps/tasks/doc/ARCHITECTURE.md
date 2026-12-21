@@ -47,6 +47,8 @@ flowchart LR
 | `components/task-list.tsx`, `task-board.tsx`, `task-gantt.tsx`, `task-dialog.tsx`, `add-task-dialog.tsx` | 2×2 matrix and project board, Gantt chart, task detail modal, and Quick Add project suggestions |
 | `components/ui/`, `components/reui/`                                                                     | shadcn/ui and ReUI primitives (`Kanban`, `Gantt`, `Sidebar`, `Dialog`, etc.)                    |
 | `lib/tasks/`                                                                                             | Core client architecture: `model.ts`, `domain.ts`, `store.ts`, `mutations.ts`, `index.ts`       |
+| `lib/issue-reports.ts`, `components/issue-reports/`                                                      | Shared bug/feature reports: browser-client queries and the single dialog + provider             |
+| `scripts/list-issue-reports.mjs`                                                                         | Admin CLI to fetch all reports using a server-only service role key                             |
 | `lib/supabase/`                                                                                          | Browser (`client.ts`), Server (`server.ts`), and Proxy (`proxy.ts`) Supabase clients            |
 | `public/sw.js`                                                                                           | Service Worker for offline static assets and stale-while-revalidate page shell                  |
 | `supabase/migrations/`                                                                                   | Incremental SQL migrations (`20261109`–`20261213`)                                              |
@@ -83,11 +85,23 @@ flowchart LR
 | `public.projects`        | `id`, `owner_id`, `name`, `is_default`, `archived`, `sort_order`, `revision`                                                                   | `replica identity default`; `owner_id` ties project to `auth.uid()` |
 | `public.project_columns` | `project_id`, `key`, `label`, `position`                                                                                                       | Ordered board columns per project                                   |
 | `public.tasks`           | `id`, `project_id`, `parent_id`, `title`, `description`, `status_key`, `priority`, `labels`, `has_dates`, `start_date`, `due_date`, `position` | Recursive subtasks via `parent_id`                                  |
+| `public.issue_reports`   | `id`, `user_id`, `type`, `title`, `body`, `page_url`, `created_at`                                                                             | Created by `20261221000000_issue_reports.sql`; shared read access   |
 
 > [!WARNING]
 > **NEEDS VERIFICATION:** The initial `CREATE TABLE` statements, primary/foreign key definitions, and Row-Level Security (RLS) policies for `projects`, `project_columns`, and `tasks` are **not** stored in `apps/tasks/supabase/migrations/`. Incremental migrations are stored in the repository.
 
 `20261217000000_fix_project_columns_fk.sql` replaces the snapshot RPC to upsert status columns before task writes and remove obsolete columns after task writes, preserving the `(project_id, status_key)` foreign key during column edits.
+
+### Issue Reports
+
+Reports do **not** go through the project store, the snapshot RPC, or a route handler.
+`lib/issue-reports.ts` uses the browser Supabase client directly: `listIssueReports()`
+reads every report (RLS: `select` to `authenticated`, `true`), and
+`submitIssueReport()` checks the signed-in user with `auth.getUser()` before inserting
+(RLS: `insert` with `user_id = auth.uid()`). One `ReportDialogProvider` is mounted in
+`AppShell`; the sidebar menu item and the mobile "More actions" menu both call its
+`openReport()`. For triage outside the browser, `pnpm reports:list` calls the same table
+with the service role key, which bypasses RLS by design.
 
 ### Indexes (Added in `20261213000000_optimize_project_sync.sql`)
 

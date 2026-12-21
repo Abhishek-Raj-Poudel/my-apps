@@ -10,7 +10,9 @@
 
 ---
 
-## Unreleased / Documentation Baseline (2026-12-17)
+## Unreleased / Documentation Baseline (2026-12-21)
+
+- Added shared bug/feature reports: a single dialog reachable from the sidebar profile menu and the mobile "More actions" menu, backed by a new `public.issue_reports` table with RLS, plus a `pnpm reports:list` triage script.
 
 - Added authenticated global task search with `⌘K` / `Ctrl+K`, nested/completed task results, and Quick Add duplicate suggestions with an explicit **Add anyway** action.
 

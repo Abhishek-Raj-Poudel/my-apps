@@ -81,3 +81,10 @@
 - **Why:** Keep search immediate and duplicate warnings useful without changing the database or blocking intentional duplicates.
 - **Consequences:** Archived projects are omitted; descriptions and semantic synonyms are not searched.
 - **Status:** Active.
+
+### 9. Issue Reports as a Plain Supabase Table, No API Route
+
+- **Decision:** Bug/feature reports live in `public.issue_reports`. Reads and writes use the browser Supabase client; RLS grants all signed-in users read access and lets a user insert only their own row. A separate admin script uses a service role key for offline triage.
+- **Why:** Reports are small, independent of the project snapshot, and meant to be collected for one person (plus a few testers) to review. A dedicated route handler would duplicate auth checks RLS already performs.
+- **Consequences:** Reports are visible to every signed-in user; there is no status/workflow field yet. The migration must be applied manually to the hosted Supabase project, and the service role key must stay server-side.
+- **Status:** Active.

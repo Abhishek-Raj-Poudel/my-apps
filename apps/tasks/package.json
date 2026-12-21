@@ -10,7 +10,8 @@
     "check-types": "tsc --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "reports:list": "node scripts/list-issue-reports.mjs"
   },
   "dependencies": {
     "@repo/tokens": "workspace:*",

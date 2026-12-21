@@ -26,6 +26,7 @@
 - Fixed project snapshot ordering so tasks move to valid status columns before removed columns are deleted (`20261217000000_fix_project_columns_fk.sql`).
 - Quick Add `#` suggestions select existing projects or create a new project.
 - Task rows show start and due dates together, including completed tasks.
+- Added shared bug/feature reports: one dialog in the sidebar profile menu and mobile "More actions" menu, backed by `public.issue_reports` and a `pnpm reports:list` triage script.
 
 ## Next Up
 
@@ -51,5 +52,7 @@
 
 ## Next Session
 
+- Apply `supabase/migrations/20261221000000_issue_reports.sql` to the hosted Supabase project; until then the report dialog shows an inline error.
+- Add `SUPABASE_SERVICE_ROLE_KEY` to `.env.local` (server-only) to let `pnpm reports:list` fetch reports for triage.
 - Verify `20261213000000_optimize_project_sync.sql` is applied in Supabase.
 - Export base schema + RLS policies from Supabase into `supabase/migrations/`.

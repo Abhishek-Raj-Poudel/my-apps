@@ -62,7 +62,16 @@
   - In dev/test mode without `AI_API_KEY`, falls back to a local mock extractor ([lib/ai/mock.ts](../lib/ai/mock.ts)).
   - Preview UI lets the user review/edit drafts before committing them to the store.
 
-### 6. Import, Export & PWA
+### 6. Issue Reports & Feature Requests
+
+- **Implemented:**
+  - "Report an issue" in the sidebar profile menu and the mobile "More actions" menu opens one dialog with a submit form (type Bug/Feature, title, optional details) and a list of all reports, newest first ([components/issue-reports/issue-report-dialog.tsx](../components/issue-reports/issue-report-dialog.tsx)).
+  - Every signed-in user can read all reports; a user can only insert reports attributed to themselves (RLS on `public.issue_reports`). The current page path is saved with each report for context.
+  - Reports are written/read directly with the Supabase browser client ([lib/issue-reports.ts](../lib/issue-reports.ts)); no API route is involved. Submission is disabled in dev Test Mode, which has no real session.
+  - `pnpm reports:list` prints all reports for offline triage using a server-only `SUPABASE_SERVICE_ROLE_KEY` ([scripts/list-issue-reports.mjs](../scripts/list-issue-reports.mjs)).
+- **Setup required:** apply `supabase/migrations/20261221000000_issue_reports.sql` to the Supabase project; otherwise the dialog shows an inline error.
+
+### 7. Import, Export & PWA
 
 - **Implemented:**
   - **Export:** CSV and Markdown download per project or Inbox ([lib/export-tasks.ts](../lib/export-tasks.ts)).
