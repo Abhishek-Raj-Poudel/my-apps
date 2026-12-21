@@ -34,6 +34,7 @@ import {
 import { CSS } from "@dnd-kit/utilities"
 
 import { BrainDumpDialog } from "@/components/ai/brain-dump-dialog"
+import { ReportMenuItem } from "@/components/issue-reports/issue-report-dialog"
 import { InstallButton } from "@/components/install-button"
 import { SignOutMenuItem } from "@/components/sign-out-button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -508,6 +509,7 @@ export function AppShell({
                     <HugeiconsIcon icon={Folder01Icon} aria-hidden="true" />
                     Archive
                   </DropdownMenuItem>
+                  <ReportMenuItem />
                   {testMode ? (
                     <DropdownMenuItem
                       onClick={() => {

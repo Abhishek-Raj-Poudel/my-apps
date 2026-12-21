@@ -27,6 +27,7 @@ import {
   type Task,
 } from "@/lib/tasks"
 import { MobileAddTaskButton } from "@/components/app/mobile-dock"
+import { useReportDialog } from "@/components/issue-reports/issue-report-dialog"
 import { useTodayISO } from "@/hooks/use-today-iso"
 
 function reportDroppedWrites() {
@@ -56,6 +57,7 @@ export function TodayView({ userId, testMode = false }: { userId: string; testMo
   const [cloudLoading, setCloudLoading] = useState(!testMode && getProjects().length === 0)
   const [cloudError, setCloudError] = useState<string | null>(null)
   const [addTaskOpen, setAddTaskOpen] = useState(false)
+  const { openReport } = useReportDialog()
   const [navigationTaskIds, setNavigationTaskIds] = useState<string[]>([])
   const openedFromApp = useRef(false)
 
@@ -290,7 +292,7 @@ export function TodayView({ userId, testMode = false }: { userId: string; testMo
           )
         }
       />
-      <MobileAddTaskButton onAdd={() => setAddTaskOpen(true)} />
+      <MobileAddTaskButton onAdd={() => setAddTaskOpen(true)} onReport={openReport} />
     </>
   )
 }

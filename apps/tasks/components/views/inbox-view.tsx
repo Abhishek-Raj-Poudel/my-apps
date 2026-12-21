@@ -24,6 +24,7 @@ import {
   type Task,
 } from "@/lib/tasks"
 import { MobileAddTaskButton } from "@/components/app/mobile-dock"
+import { useReportDialog } from "@/components/issue-reports/issue-report-dialog"
 import { CsvImportDialog } from "@/components/csv-import-dialog"
 import { exportProjectCsv, exportProjectMarkdown } from "@/lib/export-tasks"
 import {
@@ -61,6 +62,7 @@ export function InboxView({ userId, testMode = false }: { userId: string; testMo
   const [cloudLoading, setCloudLoading] = useState(!testMode && getProjects().length === 0)
   const [cloudError, setCloudError] = useState<string | null>(null)
   const [addTaskOpen, setAddTaskOpen] = useState(false)
+  const { openReport } = useReportDialog()
   const [navigationTaskIds, setNavigationTaskIds] = useState<string[]>([])
   const [importOpen, setImportOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
@@ -320,6 +322,7 @@ export function InboxView({ userId, testMode = false }: { userId: string; testMo
         onAdd={() => setAddTaskOpen(true)}
         onExport={() => setExportOpen(true)}
         onImport={() => setImportOpen(true)}
+        onReport={openReport}
       />
     </>
   )

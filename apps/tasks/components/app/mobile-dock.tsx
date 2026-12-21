@@ -13,6 +13,7 @@ import {
   Calendar01Icon,
   Download01Icon,
   FileUploadIcon,
+  Flag01Icon,
   Folder01Icon,
   Menu01Icon,
   More01Icon,
@@ -66,16 +67,18 @@ export function MobileAddTaskButton({
   onExport,
   onImport,
   onBrainDump,
+  onReport,
 }: {
   onAdd: () => void
   onExport?: () => void
   onImport?: () => void
   onBrainDump?: () => void
+  onReport?: () => void
 }) {
   return (
     <div className="fixed right-4 bottom-[calc(env(safe-area-inset-bottom)+3.75rem)] z-40 lg:hidden">
       <div className="flex items-end gap-2">
-        {onExport || onImport || onBrainDump ? (
+        {onExport || onImport || onBrainDump || onReport ? (
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
@@ -106,6 +109,12 @@ export function MobileAddTaskButton({
                 <DropdownMenuItem onClick={onExport}>
                   <HugeiconsIcon icon={Download01Icon} aria-hidden="true" />
                   Export
+                </DropdownMenuItem>
+              ) : null}
+              {onReport ? (
+                <DropdownMenuItem onClick={onReport}>
+                  <HugeiconsIcon icon={Flag01Icon} aria-hidden="true" />
+                  Report an issue
                 </DropdownMenuItem>
               ) : null}
             </DropdownMenuContent>

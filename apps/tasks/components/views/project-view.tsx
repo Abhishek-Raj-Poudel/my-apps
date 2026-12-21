@@ -14,6 +14,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import { BrainDumpDialog } from "@/components/ai/brain-dump-dialog"
+import { useReportDialog } from "@/components/issue-reports/issue-report-dialog"
 import { TaskBoard } from "@/components/task-board"
 import { EditTaskDialog, TaskDetailSkeleton } from "@/components/task-dialog"
 import { TaskGantt } from "@/components/task-gantt"
@@ -132,6 +133,7 @@ export function ProjectView({
     () => "due" as TaskSortKey,
   )
   const [addTaskOpen, setAddTaskOpen] = useState(false)
+  const { openReport } = useReportDialog()
   const [brainDumpOpen, setBrainDumpOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
@@ -519,6 +521,7 @@ export function ProjectView({
         onExport={() => setExportOpen(true)}
         onImport={() => setImportOpen(true)}
         onBrainDump={() => setBrainDumpOpen(true)}
+        onReport={openReport}
       />
     </>
   )
