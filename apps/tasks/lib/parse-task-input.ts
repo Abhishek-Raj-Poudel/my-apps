@@ -1,6 +1,6 @@
 import * as chrono from "chrono-node"
 
-export type TaskInputTokenType = "date" | "start" | "priority" | "project" | "label"
+export type TaskInputTokenType = "date" | "start" | "priority" | "project" | "label" | "estimate"
 
 export interface TaskInputToken {
   type: TaskInputTokenType
@@ -16,6 +16,7 @@ export interface ParsedTaskInput {
   priority: 1 | 2 | 3 | 4 | null
   project: string | null
   labels: string[]
+  estimateMinutes: number | null
   tokens: TaskInputToken[]
 }
 
@@ -39,6 +40,32 @@ function removeRanges(text: string, ranges: Array<Pick<TaskInputToken, "start" |
     .reduce((value, range) => `${value.slice(0, range.start)} ${value.slice(range.end)}`, text)
     .replace(/\s+/g, " ")
     .trim()
+}
+
+function parseDurationMinutes(value: string): number | null {
+  const text = value.trim().toLowerCase()
+  if (!text) return null
+  let total = 0
+  let matched = false
+  const re = /(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes)/g
+  let m: RegExpExecArray | null
+  let lastIndex = 0
+  while ((m = re.exec(text)) !== null) {
+    if (m.index !== lastIndex) return null
+    matched = true
+    lastIndex = re.lastIndex
+    const amount = Number(m[1])
+    if (!Number.isFinite(amount) || amount < 0) return null
+    total += m[2].startsWith("h") ? amount * 60 : amount
+  }
+  if (matched) {
+    if (lastIndex !== text.length) return null
+    const minutes = Math.round(total)
+    return minutes > 0 ? minutes : null
+  }
+  if (!/^\d+$/.test(text)) return null
+  const minutes = Number(text)
+  return Number.isFinite(minutes) && minutes > 0 ? minutes : null
 }
 
 export function parseTaskInput(
@@ -86,6 +113,23 @@ export function parseTaskInput(
         start,
         end: start + match[0].length - match[1].length,
         value: match[2],
+      })
+    }
+  }
+
+  let estimateMinutes: number | null = null
+  if (!disabled.has("estimate")) {
+    const estimatePattern = /(^|\s)=([0-9]+(?:\.[0-9]+)?(?:h|hr|hrs|hour|hours|m|min|mins|minute|minutes)?(?:[0-9]+(?:\.[0-9]+)?(?:m|min|mins|minute|minutes))?)(?=\s|$)/gi
+    for (const match of text.matchAll(estimatePattern)) {
+      const start = (match.index ?? 0) + match[1].length
+      const minutes = parseDurationMinutes(match[2])
+      if (!minutes) continue
+      estimateMinutes = minutes
+      tokens.push({
+        type: "estimate",
+        start,
+        end: start + match[0].length - match[1].length,
+        value: String(minutes),
       })
     }
   }
@@ -162,6 +206,7 @@ export function parseTaskInput(
     priority,
     project,
     labels,
+    estimateMinutes,
     tokens,
   }
 }

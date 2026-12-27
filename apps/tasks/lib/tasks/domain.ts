@@ -60,6 +60,65 @@ export function parseDateWord(word: string): string | null {
   return null
 }
 
+/** Parse a duration like "30m", "2h", "1h30m", "1.5h", "90". Returns whole minutes. */
+export function parseDurationMinutes(value: string): number | null {
+  const text = value.trim().toLowerCase()
+  if (!text) return null
+  let total = 0
+  let matched = false
+  const re = /(\d+(?:\.\d+)?)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes)/g
+  let m: RegExpExecArray | null
+  let lastIndex = 0
+  while ((m = re.exec(text)) !== null) {
+    if (m.index !== lastIndex) return null
+    matched = true
+    lastIndex = re.lastIndex
+    const amount = Number(m[1])
+    if (!Number.isFinite(amount) || amount < 0) return null
+    const unit = m[2]
+    total += unit.startsWith("h") ? amount * 60 : amount
+  }
+  if (matched) {
+    if (lastIndex !== text.length) return null
+    const minutes = Math.round(total)
+    return minutes > 0 ? minutes : null
+  }
+  // Bare number = minutes (e.g. "=90")
+  if (!/^\d+$/.test(text)) return null
+  const minutes = Number(text)
+  return Number.isFinite(minutes) && minutes > 0 ? minutes : null
+}
+
+export function formatDurationMinutes(minutes: number): string {
+  const whole = Math.max(0, Math.round(minutes))
+  const h = Math.floor(whole / 60)
+  const m = whole % 60
+  if (h === 0) return `${m}m`
+  if (m === 0) return `${h}h`
+  return `${h}h ${m}m`
+}
+
+export function formatDurationSeconds(seconds: number): string {
+  const whole = Math.max(0, Math.floor(seconds))
+  const h = Math.floor(whole / 3600)
+  const m = Math.floor((whole % 3600) / 60)
+  const s = whole % 60
+  if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+  return `${m}:${String(s).padStart(2, "0")}`
+}
+
+export function taskTimeSpentSeconds(task: Pick<Task, "timeSpentSeconds" | "timerStartedAt">, now = Date.now()): number {
+  const base = Math.max(0, Math.floor(task.timeSpentSeconds ?? 0))
+  if (!task.timerStartedAt) return base
+  const started = Date.parse(task.timerStartedAt)
+  if (!Number.isFinite(started)) return base
+  return base + Math.max(0, Math.floor((now - started) / 1000))
+}
+
+export function isTaskTimerRunning(task: Pick<Task, "timerStartedAt">): boolean {
+  return typeof task.timerStartedAt === "string" && task.timerStartedAt.length > 0
+}
+
 export interface ParsedTask {
   title: string
   description?: string
@@ -69,6 +128,7 @@ export interface ParsedTask {
   status: string
   hasDates?: boolean
   labels?: string[]
+  estimateMinutes?: number | null
 }
 
 export interface ProjectTaskImport {
@@ -108,6 +168,13 @@ export function parseQuick(text: string, columns: readonly BoardColumn[] = COLUM
       const date = parseDateWord(token.slice(1))
       if (date) {
         out.start = date
+        continue
+      }
+    }
+    if (token[0] === "=" && token.length > 1) {
+      const minutes = parseDurationMinutes(token.slice(1))
+      if (minutes) {
+        out.estimateMinutes = minutes
         continue
       }
     }

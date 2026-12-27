@@ -14,6 +14,9 @@ export function addTask(projectId: string, parsed: ParsedTask): string {
     start: parsed.start,
     due: parsed.due,
     hasDates: parsed.hasDates ?? true,
+    estimateMinutes: parsed.estimateMinutes ?? null,
+    timeSpentSeconds: 0,
+    timerStartedAt: null,
     subtasks: [],
   }
   commit(
@@ -126,6 +129,9 @@ export function importTasksByProject(rows: ProjectTaskImport[]) {
               start: parsed.start,
               due: parsed.due,
               hasDates: parsed.hasDates ?? true,
+              estimateMinutes: parsed.estimateMinutes ?? null,
+              timeSpentSeconds: 0,
+              timerStartedAt: null,
               subtasks: [],
             },
           ],
@@ -226,21 +232,29 @@ export function addSubtask(
   parentTaskId: string,
   parsed: {
     title: string
+    description?: string
     status: string
     priority: Priority
+    labels?: string[]
     start: string
     due: string | null
     hasDates?: boolean
+    estimateMinutes?: number | null
   },
 ) {
   const subtask: Task = {
     id: crypto.randomUUID(),
     title: parsed.title,
+    description: parsed.description ?? "",
     status: parsed.status,
     priority: parsed.priority,
+    labels: parsed.labels ?? [],
     start: parsed.start,
     due: parsed.due,
     hasDates: parsed.hasDates ?? true,
+    estimateMinutes: parsed.estimateMinutes ?? null,
+    timeSpentSeconds: 0,
+    timerStartedAt: null,
     subtasks: [],
   }
   commit(
@@ -349,6 +363,8 @@ export function duplicateTask(projectId: string, taskId: string) {
       ...task,
       id: crypto.randomUUID(),
       title: root ? `${task.title} copy` : task.title,
+      timeSpentSeconds: 0,
+      timerStartedAt: null,
       subtasks: task.subtasks?.map((subtask) => clone(subtask)),
     }
   }

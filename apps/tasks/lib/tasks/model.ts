@@ -29,6 +29,12 @@ export interface Task {
   start: string
   due: string | null
   hasDates?: boolean
+  /** Planned effort in whole minutes. */
+  estimateMinutes?: number | null
+  /** Accumulated tracked time in whole seconds (excludes a currently running timer). */
+  timeSpentSeconds?: number
+  /** When the timer is running, the ISO timestamp it was started/resumed. */
+  timerStartedAt?: string | null
   subtasks?: Task[]
 }
 

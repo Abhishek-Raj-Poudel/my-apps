@@ -45,6 +45,7 @@ import {
   addProject,
   addTask,
   collectLabels,
+  formatDurationMinutes,
   fromISO,
   PRIORITY_LABELS,
   todayISO,
@@ -314,6 +315,7 @@ export function AddTaskDialog({
   const [priorityOverride, setPriorityOverride] = useState<Priority | null | undefined>(undefined)
   const [statusOverride, setStatusOverride] = useState<string | null>(null)
   const [startOverride, setStartOverride] = useState<string | null>(null)
+  const [estimateOverride, setEstimateOverride] = useState<number | null | undefined>(undefined)
   const [addedLabels, setAddedLabels] = useState<string[]>([])
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [duplicatePrompt, setDuplicatePrompt] = useState(false)
@@ -373,6 +375,7 @@ export function AddTaskDialog({
   const effectiveStart = startOverride === undefined ? parsed.start : startOverride
   const effectivePriority = priorityOverride === undefined ? parsed.priority : priorityOverride
   const effectiveStatus = statusOverride ?? null
+  const effectiveEstimate = estimateOverride === undefined ? parsed.estimateMinutes : estimateOverride
   const effectiveColumns =
     selectedProject?.columns ??
     projects.find((project) => project.id === defaultProjectId)?.columns ??
@@ -401,6 +404,7 @@ export function AddTaskDialog({
     projectDisplayName !== "Project" ? `Project: ${projectDisplayName}` : "",
     effectiveDate ? `Due ${fromISO(effectiveDate).toLocaleDateString()}` : "",
     effectivePriority ? `Priority ${PRIORITY_LABELS[effectivePriority]}` : "",
+    effectiveEstimate ? `Estimate ${formatDurationMinutes(effectiveEstimate)}` : "",
     effectiveLabels.length ? `Labels: ${effectiveLabels.join(", ")}` : "",
   ]
     .filter(Boolean)
@@ -474,6 +478,7 @@ export function AddTaskDialog({
     setPriorityOverride(undefined)
     setStatusOverride(null)
     setStartOverride(null)
+    setEstimateOverride(undefined)
     setAddedLabels([])
     setConfirmDiscard(false)
     onOpenChange(false)
@@ -608,6 +613,7 @@ export function AddTaskDialog({
       due,
       status,
       labels: effectiveLabels,
+      estimateMinutes: effectiveEstimate ?? null,
     })
 
     setDraft("")
@@ -617,6 +623,7 @@ export function AddTaskDialog({
     setPriorityOverride(undefined)
     setStatusOverride(null)
     setStartOverride(null)
+    setEstimateOverride(undefined)
     setAddedLabels([])
     setReferenceDate(new Date())
     textareaRef.current?.focus()
@@ -777,6 +784,17 @@ export function AddTaskDialog({
                         <TokenChip label="Clear status" onRemove={() => setStatusOverride(null)}>
                           {effectiveColumns.find((column) => column.key === statusOverride)
                             ?.label ?? statusOverride}
+                        </TokenChip>
+                      )}
+                      {effectiveEstimate && (
+                        <TokenChip
+                          label="Clear estimate"
+                          onRemove={() => {
+                            removeTokens("estimate")
+                            setEstimateOverride(null)
+                          }}
+                        >
+                          {formatDurationMinutes(effectiveEstimate)}
                         </TokenChip>
                       )}
                       {effectiveStart && (

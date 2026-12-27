@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState, type KeyboardEvent, type FocusEvent } from "react"
+import { useEffect, useRef, useState, type KeyboardEvent, type FocusEvent } from "react"
 import { format } from "date-fns"
 import { AlertDialog } from "@base-ui/react/alert-dialog"
 import {
@@ -43,8 +43,13 @@ import {
   PRIORITY_LABELS,
   collectLabels,
   doneColumnFor,
+  formatDurationMinutes,
+  formatDurationSeconds,
   isTaskDone,
+  isTaskTimerRunning,
+  parseDurationMinutes,
   parseQuick,
+  taskTimeSpentSeconds,
   toggledStatusKey,
   type BoardColumn,
   type Project,
@@ -56,6 +61,146 @@ function PropertyRow({ label, children }: { label: string; children: React.React
     <div className="flex flex-col gap-1.5 py-3">
       <h3 className="text-xs font-semibold text-muted-foreground">{label}</h3>
       {children}
+    </div>
+  )
+}
+
+function TimeTracker({
+  task,
+  onUpdate,
+}: {
+  task: Task
+  onUpdate: (patch: Partial<Omit<Task, "id">>) => void
+}) {
+  const running = isTaskTimerRunning(task)
+  const [now, setNow] = useState(() => Date.now())
+  const [estimateDraft, setEstimateDraft] = useState(() =>
+    task.estimateMinutes ? formatDurationMinutes(task.estimateMinutes) : "",
+  )
+  const [estimateEditing, setEstimateEditing] = useState(false)
+
+  useEffect(() => {
+    if (!running) return
+    const id = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(id)
+  }, [running, task.timerStartedAt])
+
+  useEffect(() => {
+    if (!estimateEditing) {
+      setEstimateDraft(task.estimateMinutes ? formatDurationMinutes(task.estimateMinutes) : "")
+    }
+  }, [task.estimateMinutes, estimateEditing])
+
+  const spentSeconds = taskTimeSpentSeconds(task, now)
+  const estimateSeconds = (task.estimateMinutes ?? 0) * 60
+  const remainingSeconds = estimateSeconds > 0 ? estimateSeconds - spentSeconds : null
+
+  function startTimer() {
+    if (isTaskTimerRunning(task)) return
+    onUpdate({ timerStartedAt: new Date().toISOString() })
+  }
+
+  function pauseTimer() {
+    if (!task.timerStartedAt) return
+    const elapsed = Math.max(0, Math.floor((Date.now() - Date.parse(task.timerStartedAt)) / 1000))
+    onUpdate({
+      timeSpentSeconds: Math.max(0, Math.floor(task.timeSpentSeconds ?? 0)) + elapsed,
+      timerStartedAt: null,
+    })
+  }
+
+  function resetTimer() {
+    onUpdate({ timeSpentSeconds: 0, timerStartedAt: null })
+  }
+
+  function addMinutes(minutes: number) {
+    onUpdate({ timeSpentSeconds: Math.max(0, Math.floor(task.timeSpentSeconds ?? 0) + minutes * 60) })
+  }
+
+  function commitEstimate() {
+    setEstimateEditing(false)
+    const trimmed = estimateDraft.trim()
+    if (!trimmed) {
+      onUpdate({ estimateMinutes: null })
+      return
+    }
+    const minutes = parseDurationMinutes(trimmed)
+    if (!minutes) {
+      setEstimateDraft(task.estimateMinutes ? formatDurationMinutes(task.estimateMinutes) : "")
+      return
+    }
+    onUpdate({ estimateMinutes: minutes })
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm tabular-nums">
+          {formatDurationSeconds(spentSeconds)}
+          {running ? <span className="ml-1 text-primary">running</span> : null}
+        </span>
+        {estimateSeconds > 0 ? (
+          <span className={`text-xs tabular-nums ${remainingSeconds !== null && remainingSeconds < 0 ? "text-destructive" : "text-muted-foreground"}`}>
+            {remainingSeconds !== null && remainingSeconds < 0
+              ? `${formatDurationMinutes(Math.ceil(Math.abs(remainingSeconds) / 60))} over`
+              : `${formatDurationMinutes(Math.ceil((remainingSeconds ?? 0) / 60))} left`}
+          </span>
+        ) : null}
+      </div>
+
+      <div className="flex flex-wrap gap-1.5">
+        {running ? (
+          <Button type="button" size="sm" variant="outline" onClick={pauseTimer}>
+            Pause
+          </Button>
+        ) : (
+          <Button type="button" size="sm" variant="outline" onClick={startTimer}>
+            Start
+          </Button>
+        )}
+        <Button type="button" size="sm" variant="ghost" onClick={() => addMinutes(15)}>
+          +15m
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={() => addMinutes(30)}>
+          +30m
+        </Button>
+        {(spentSeconds > 0 || running) && (
+          <Button type="button" size="sm" variant="ghost" onClick={resetTimer}>
+            Reset
+          </Button>
+        )}
+      </div>
+
+      <div className="flex items-center gap-2">
+        <span className="text-xs text-muted-foreground">Estimate</span>
+        {estimateEditing ? (
+          <Input
+            autoFocus
+            value={estimateDraft}
+            onChange={(event) => setEstimateDraft(event.target.value)}
+            onBlur={commitEstimate}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") event.currentTarget.blur()
+              if (event.key === "Escape") {
+                event.preventDefault()
+                setEstimateEditing(false)
+                setEstimateDraft(task.estimateMinutes ? formatDurationMinutes(task.estimateMinutes) : "")
+              }
+            }}
+            placeholder="30m, 2h"
+            aria-label="Time estimate"
+            className="h-8 w-28"
+          />
+        ) : (
+          <button
+            type="button"
+            className="text-sm text-muted-foreground hover:text-foreground"
+            onClick={() => setEstimateEditing(true)}
+          >
+            {task.estimateMinutes ? formatDurationMinutes(task.estimateMinutes) : "Add estimate"}
+          </button>
+        )}
+      </div>
     </div>
   )
 }
@@ -91,6 +236,10 @@ function SubtaskList({
       labels: parsed.labels ?? [],
       start: parsed.start || task.start,
       due: parsed.due ?? task.due,
+      hasDates: parsed.hasDates ?? true,
+      estimateMinutes: parsed.estimateMinutes ?? null,
+      timeSpentSeconds: 0,
+      timerStartedAt: null,
       subtasks: [],
     }
     onUpdate(task.id, { subtasks: [...subtasks, next] })
@@ -648,6 +797,10 @@ export function EditTaskDialog({
                   onSelect={(priority) => onUpdate(task.id, { priority })}
                 />
                 <span className="sr-only">{PRIORITY_LABELS[task.priority]}</span>
+              </PropertyRow>
+              <Separator />
+              <PropertyRow label="Time">
+                <TimeTracker task={task} onUpdate={(patch) => onUpdate(task.id, patch)} />
               </PropertyRow>
               <Separator />
               <PropertyRow label="Labels">

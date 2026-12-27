@@ -31,6 +31,16 @@ function normalizeTask(value: unknown, validStatuses: Set<string>): Task | null 
   const labels = Array.isArray(task.labels)
     ? task.labels.filter((label): label is string => typeof label === "string")
     : []
+  const estimateMinutes =
+    typeof task.estimateMinutes === "number" && Number.isFinite(task.estimateMinutes) && task.estimateMinutes > 0
+      ? Math.round(task.estimateMinutes)
+      : null
+  const timeSpentSeconds =
+    typeof task.timeSpentSeconds === "number" && Number.isFinite(task.timeSpentSeconds) && task.timeSpentSeconds > 0
+      ? Math.floor(task.timeSpentSeconds)
+      : 0
+  const timerStartedAt =
+    typeof task.timerStartedAt === "string" && task.timerStartedAt.length > 0 ? task.timerStartedAt : null
   const subtasks = Array.isArray(task.subtasks)
     ? task.subtasks
         .map((subtask) => normalizeTask(subtask, validStatuses))
@@ -45,6 +55,9 @@ function normalizeTask(value: unknown, validStatuses: Set<string>): Task | null 
     start,
     due,
     hasDates: task.hasDates !== false,
+    estimateMinutes,
+    timeSpentSeconds,
+    timerStartedAt,
     labels,
     subtasks,
   }
@@ -290,6 +303,9 @@ interface TaskRow {
   has_dates: boolean
   start_date: string
   due_date: string | null
+  estimate_minutes: number | null
+  time_spent_seconds: number | null
+  timer_started_at: string | null
   position: number
 }
 
@@ -450,6 +466,18 @@ function toProjectTree(
         start: taskRow.start_date,
         due: taskRow.due_date,
         hasDates: taskRow.has_dates !== false,
+        estimateMinutes:
+          typeof taskRow.estimate_minutes === "number" && taskRow.estimate_minutes > 0
+            ? Math.round(taskRow.estimate_minutes)
+            : null,
+        timeSpentSeconds:
+          typeof taskRow.time_spent_seconds === "number" && taskRow.time_spent_seconds > 0
+            ? Math.floor(taskRow.time_spent_seconds)
+            : 0,
+        timerStartedAt:
+          typeof taskRow.timer_started_at === "string" && taskRow.timer_started_at.length > 0
+            ? taskRow.timer_started_at
+            : null,
         subtasks: [],
       })
       parentByTask.set(taskRow.id, taskRow.parent_id)
@@ -505,7 +533,7 @@ async function fetchProjectsFromSupabase(userId: string) {
     supabase
       .from("tasks")
       .select(
-        "id,project_id,parent_id,title,description,status_key,priority,labels,start_date,due_date,has_dates,position",
+        "id,project_id,parent_id,title,description,status_key,priority,labels,start_date,due_date,has_dates,estimate_minutes,time_spent_seconds,timer_started_at,position",
       ),
   ])
   if (projectResult.error) throw projectResult.error

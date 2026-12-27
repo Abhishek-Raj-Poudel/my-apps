@@ -80,24 +80,93 @@ import {
   addProject,
   archiveProject,
   deleteProject,
+  flattenTasks,
+  formatDurationSeconds,
   hydrateProjectsFromCache,
+  isTaskTimerRunning,
+  loadLocalTestProjects,
   reloadProjectsFromSupabase,
   renameProject,
   reorderProjects,
   retryPendingWrites,
   subscribeToProjectChanges,
-  useProjects,
-  getTodayTasks,
-  loadLocalTestProjects,
+  taskTimeSpentSeconds,
   undo,
   redo,
   undoTo,
+  updateTask,
+  useProjects,
+  getTodayTasks,
   useTaskHistory,
 } from "@/lib/tasks"
 import { useTodayISO } from "@/hooks/use-today-iso"
 import { MobileDock } from "@/components/app/mobile-dock"
 import { AddTaskDialog } from "@/components/add-task-dialog"
 import { TaskSearchDialog } from "@/components/app/task-search-dialog"
+
+function RunningTimerBanner({
+  projects,
+}: {
+  projects: ReturnType<typeof useProjects>
+}) {
+  const router = useRouter()
+  const [now, setNow] = useState(() => Date.now())
+  const running = projects.flatMap((project) =>
+    flattenTasks(project.tasks)
+      .filter(({ task }) => isTaskTimerRunning(task))
+      .map(({ task }) => ({ task, project })),
+  )
+  const active = running.sort((a, b) => {
+    const aTime = Date.parse(a.task.timerStartedAt ?? "") || 0
+    const bTime = Date.parse(b.task.timerStartedAt ?? "") || 0
+    return bTime - aTime
+  })[0]
+
+  useEffect(() => {
+    if (!active) return
+    const id = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(id)
+  }, [active?.task.id, active?.task.timerStartedAt])
+
+  if (!active) return null
+
+  const { task, project } = active
+  const elapsed = taskTimeSpentSeconds(task, now)
+
+  function pause() {
+    if (!task.timerStartedAt) return
+    const seconds = Math.max(0, Math.floor((Date.now() - Date.parse(task.timerStartedAt)) / 1000))
+    updateTask(project.id, task.id, {
+      timeSpentSeconds: Math.max(0, Math.floor(task.timeSpentSeconds ?? 0)) + seconds,
+      timerStartedAt: null,
+    })
+  }
+
+  function openTask() {
+    const path = project.isDefault ? "/inbox" : "/projects/" + encodeURIComponent(project.id)
+    router.push(`${path}?task=${encodeURIComponent(task.id)}`)
+  }
+
+  return (
+    <div className="sticky top-0 z-20 border-b bg-primary/5 px-4 py-2 backdrop-blur supports-backdrop-filter:bg-primary/5">
+      <div className="mx-auto flex w-full max-w-5xl items-center gap-3">
+        <span className="size-2 shrink-0 rounded-full bg-primary animate-pulse" aria-hidden="true" />
+        <button
+          type="button"
+          onClick={openTask}
+          className="min-w-0 flex-1 truncate text-left text-sm font-medium hover:underline"
+          title={task.title}
+        >
+          {task.title}
+        </button>
+        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{formatDurationSeconds(elapsed)}</span>
+        <Button type="button" size="sm" variant="outline" onClick={pause}>
+          Pause
+        </Button>
+      </div>
+    </div>
+  )
+}
 
 function SortableProjectItem({
   project,
@@ -530,6 +599,7 @@ export function AppShell({
         <SidebarRail />
       </Sidebar>
       <SidebarInset className="min-w-0">
+        <RunningTimerBanner projects={projects} />
         <div className="hidden items-center px-4 pt-3 md:flex lg:px-6 lg:pt-4">
           <SidebarTrigger />
         </div>

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { AlertDialog } from "@base-ui/react/alert-dialog"
 import {
   ArrowDown01Icon,
@@ -77,9 +77,13 @@ import {
   collectLabels,
   compareTasks,
   flattenTasks,
+  formatDurationMinutes,
+  formatDurationSeconds,
   fromISO,
   isTaskDone,
+  isTaskTimerRunning,
   sortTaskTree,
+  taskTimeSpentSeconds,
   toISO,
   todayISO,
   toggledStatusKey,
@@ -92,6 +96,101 @@ import {
 function weekEndOffset() {
   const today = new Date()
   return (6 - today.getDay() + 7) % 7
+}
+
+function TimeMenu({
+  task,
+  onUpdate,
+}: {
+  task: Task
+  onUpdate: (patch: Partial<Omit<Task, "id">>) => void
+}) {
+  const running = isTaskTimerRunning(task)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!running) return
+    const id = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(id)
+  }, [running, task.timerStartedAt])
+
+  const spentSeconds = taskTimeSpentSeconds(task, now)
+  const estimateSeconds = (task.estimateMinutes ?? 0) * 60
+  const hasTime = (task.estimateMinutes ?? 0) > 0 || spentSeconds > 0 || running
+
+  function startTimer() {
+    if (isTaskTimerRunning(task)) return
+    onUpdate({ timerStartedAt: new Date().toISOString() })
+  }
+  function pauseTimer() {
+    if (!task.timerStartedAt) return
+    const elapsed = Math.max(0, Math.floor((Date.now() - Date.parse(task.timerStartedAt)) / 1000))
+    onUpdate({
+      timeSpentSeconds: Math.max(0, Math.floor(task.timeSpentSeconds ?? 0)) + elapsed,
+      timerStartedAt: null,
+    })
+  }
+  function addMinutes(minutes: number) {
+    onUpdate({ timeSpentSeconds: Math.max(0, Math.floor(task.timeSpentSeconds ?? 0) + minutes * 60) })
+  }
+  function resetTimer() {
+    onUpdate({ timeSpentSeconds: 0, timerStartedAt: null })
+  }
+
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            className={`flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-xs tabular-nums ${
+              running ? "border-primary/40 bg-primary/10 text-primary" : "border-border text-muted-foreground"
+            }`}
+            aria-label="Time tracking"
+            title={
+              task.estimateMinutes
+                ? `${formatDurationMinutes(Math.max(0, Math.round(spentSeconds / 60)))} logged / ${formatDurationMinutes(task.estimateMinutes)} estimated`
+                : `${formatDurationMinutes(Math.max(0, Math.round(spentSeconds / 60)))} logged`
+            }
+          />
+        }
+      >
+        <span aria-hidden="true">{running ? "●" : "◷"}</span>
+        <span>
+          {formatDurationSeconds(spentSeconds)}
+          {task.estimateMinutes ? ` / ${formatDurationMinutes(task.estimateMinutes)}` : ""}
+        </span>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-64 p-3">
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-medium tabular-nums">{formatDurationSeconds(spentSeconds)}</span>
+            {estimateSeconds > 0 ? (
+              <span className={`text-xs tabular-nums ${spentSeconds > estimateSeconds ? "text-destructive" : "text-muted-foreground"}`}>
+                {spentSeconds > estimateSeconds
+                  ? `${formatDurationMinutes(Math.ceil((spentSeconds - estimateSeconds) / 60))} over`
+                  : `${formatDurationMinutes(Math.ceil((estimateSeconds - spentSeconds) / 60))} left`}
+              </span>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {running ? (
+              <Button type="button" size="sm" variant="outline" onClick={pauseTimer}>Pause</Button>
+            ) : (
+              <Button type="button" size="sm" variant="outline" onClick={startTimer}>Start</Button>
+            )}
+            <Button type="button" size="sm" variant="ghost" onClick={() => addMinutes(15)}>+15m</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => addMinutes(30)}>+30m</Button>
+            {(spentSeconds > 0 || running) && (
+              <Button type="button" size="sm" variant="ghost" onClick={resetTimer}>Reset</Button>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {task.estimateMinutes ? `Estimate: ${formatDurationMinutes(task.estimateMinutes)}` : "No estimate set"}
+          </p>
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
 }
 
 function DateMenu({
@@ -549,6 +648,9 @@ function TaskRow({
           ))}
         {!done && overflow > 0 && (
           <span className="text-xs text-muted-foreground">+{overflow}</span>
+        )}
+        {(task.estimateMinutes || (task.timeSpentSeconds ?? 0) > 0 || isTaskTimerRunning(task)) && (
+          <TimeMenu task={task} onUpdate={(patch) => onUpdate(task.id, patch)} />
         )}
       </div>
     </>
