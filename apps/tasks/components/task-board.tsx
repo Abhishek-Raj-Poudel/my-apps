@@ -295,7 +295,7 @@ export function TaskBoard({
           {/* The alert dialog backdrop covers the viewport and blocks page interaction. */}
           {/* AlertDialog.Backdrop is the installed overlay primitive; fixed inset positions its backdrop. */}
           <AlertDialog.Backdrop className="fixed inset-0 z-50 bg-black/20 supports-backdrop-filter:backdrop-blur-xs" />
-          <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-6 text-sm text-popover-foreground ring-1 ring-foreground/10 outline-none sm:max-w-md">
+          <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 squircle [--r:var(--radius-xl)] bg-popover p-6 text-sm text-popover-foreground ring-1 ring-foreground/10 outline-none sm:max-w-md">
             <div className="flex flex-col gap-2">
               <AlertDialog.Title className="font-heading leading-none font-medium">
                 Remove {columnToRemove?.label}?

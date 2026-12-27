@@ -689,7 +689,7 @@ function TaskRow({
           <AlertDialog.Portal>
             {/* AlertDialog owns this full-screen backdrop. */}
             <AlertDialog.Backdrop className="fixed inset-0 z-50 bg-black/20 supports-backdrop-filter:backdrop-blur-xs" />
-            <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-6 text-sm text-popover-foreground ring-1 ring-foreground/10 outline-none sm:max-w-md">
+            <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 squircle [--r:var(--radius-xl)] bg-popover p-6 text-sm text-popover-foreground ring-1 ring-foreground/10 outline-none sm:max-w-md">
               <div className="flex flex-col gap-2">
                 <AlertDialog.Title className="font-heading leading-none font-medium">
                   Delete this task?
@@ -942,7 +942,7 @@ export function TaskList({
               const nodes = quadrantNodes[quadrant.key]
               return (
                 <KanbanColumn key={quadrant.key} value={quadrant.key}>
-                  <Card className="h-full gap-0 rounded-[12px] px-4 py-4 shadow-none">
+                  <Card className="h-full gap-0 [--r:9.6px] px-4 py-4 shadow-none">
                     <header className="flex items-center justify-between gap-2">
                       <div className="flex flex-col">
                         <h2 className="text-sm font-medium">{quadrant.name}</h2>

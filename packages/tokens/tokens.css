@@ -98,7 +98,7 @@
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   /* Global corner-radius knob: change this once to restyle every radius. */
-  --radius: 0.875rem;
+  --radius: 0.7rem;
   /* Global button padding knob: one size for spacious, token-driven buttons. */
   --button-padding-x: 0.875rem;
   --button-padding-y: 0.625rem;
@@ -116,6 +116,22 @@
 [data-slot="button"]:not([data-button-size^="icon"]) {
   padding-inline: var(--button-padding-x);
   padding-block: var(--button-padding-y);
+}
+
+/* Reusable squircle corner (progressive enhancement).
+   Usage: add class `squircle` and set --r (the intended normal radius).
+   Do NOT apply to circles, avatars, or pill shapes. */
+@utility squircle {
+  border-radius: var(--r, var(--radius-lg));
+
+  @supports (corner-shape: squircle) {
+    --k: 2;
+    --n: pow(2, var(--k));
+    corner-shape: superellipse(var(--k));
+    border-radius: calc(
+      var(--r, var(--radius-lg)) * (1 - pow(0.5, 1 / 2)) / (1 - pow(0.5, 1 / var(--n)))
+    );
+  }
 }
 
 .dark {

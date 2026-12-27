@@ -421,7 +421,7 @@ export function TaskDetailSkeleton({ onClose }: { onClose: () => void }) {
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
         showCloseButton={false}
-        className="flex h-dvh max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:h-[min(900px,calc(100dvh-2rem))] sm:w-[min(860px,calc(100vw-2rem))] sm:max-w-[860px] sm:rounded-xl"
+        className="flex h-dvh max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:h-[min(900px,calc(100dvh-2rem))] sm:w-[min(860px,calc(100vw-2rem))] sm:max-w-[860px] sm:squircle sm:[--r:var(--radius-xl)]"
       >
         <header className="flex shrink-0 items-center justify-end border-b px-4 py-3">
           <Button
@@ -555,7 +555,7 @@ export function EditTaskDialog({
         <DialogContent
           showCloseButton={false}
           aria-labelledby="task-detail-title"
-          className="flex h-dvh max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:h-[min(900px,calc(100dvh-2rem))] sm:w-[min(860px,calc(100vw-2rem))] sm:max-w-[860px] sm:rounded-xl"
+          className="flex h-dvh max-w-none flex-col gap-0 overflow-hidden rounded-none p-0 sm:h-[min(900px,calc(100dvh-2rem))] sm:w-[min(860px,calc(100vw-2rem))] sm:max-w-[860px] sm:squircle sm:[--r:var(--radius-xl)]"
         >
           <DialogTitle id="task-detail-title" className="sr-only">
             {activeTask.title}
