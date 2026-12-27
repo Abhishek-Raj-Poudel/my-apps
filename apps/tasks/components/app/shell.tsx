@@ -126,6 +126,7 @@ function RunningTimerBanner({
     if (!active) return
     const id = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- active identity changes each render; id+timerStartedAt are the real triggers
   }, [active?.task.id, active?.task.timerStartedAt])
 
   if (!active) return null
@@ -135,6 +136,7 @@ function RunningTimerBanner({
 
   function pause() {
     if (!task.timerStartedAt) return
+    // eslint-disable-next-line react-hooks/purity -- event handler, not called during render
     const seconds = Math.max(0, Math.floor((Date.now() - Date.parse(task.timerStartedAt)) / 1000))
     updateTask(project.id, task.id, {
       timeSpentSeconds: Math.max(0, Math.floor(task.timeSpentSeconds ?? 0)) + seconds,

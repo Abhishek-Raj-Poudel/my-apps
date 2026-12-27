@@ -275,16 +275,6 @@ export function TaskBoard({
           Add column
         </Button>
       </form>
-      {/* {tasks.length === 0 && ( */}
-      {/*   <Frame> */}
-      {/*     <FramePanel className="flex min-h-40 flex-col items-center justify-center gap-3 text-center"> */}
-      {/*       <p className="text-sm text-muted-foreground">No tasks yet. Add one to get started.</p> */}
-      {/*       <Button type="button" variant="outline" size="sm" onClick={onAddTask}> */}
-      {/*         Add a task */}
-      {/*       </Button> */}
-      {/*     </FramePanel> */}
-      {/*   </Frame> */}
-      {/* )} */}
       <AlertDialog.Root
         open={columnToRemove !== null}
         onOpenChange={(open) => {

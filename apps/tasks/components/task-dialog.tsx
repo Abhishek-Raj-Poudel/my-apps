@@ -74,9 +74,7 @@ function TimeTracker({
 }) {
   const running = isTaskTimerRunning(task)
   const [now, setNow] = useState(() => Date.now())
-  const [estimateDraft, setEstimateDraft] = useState(() =>
-    task.estimateMinutes ? formatDurationMinutes(task.estimateMinutes) : "",
-  )
+  const [estimateDraft, setEstimateDraft] = useState("")
   const [estimateEditing, setEstimateEditing] = useState(false)
 
   useEffect(() => {
@@ -84,12 +82,6 @@ function TimeTracker({
     const id = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(id)
   }, [running, task.timerStartedAt])
-
-  useEffect(() => {
-    if (!estimateEditing) {
-      setEstimateDraft(task.estimateMinutes ? formatDurationMinutes(task.estimateMinutes) : "")
-    }
-  }, [task.estimateMinutes, estimateEditing])
 
   const spentSeconds = taskTimeSpentSeconds(task, now)
   const estimateSeconds = (task.estimateMinutes ?? 0) * 60
@@ -184,7 +176,6 @@ function TimeTracker({
               if (event.key === "Escape") {
                 event.preventDefault()
                 setEstimateEditing(false)
-                setEstimateDraft(task.estimateMinutes ? formatDurationMinutes(task.estimateMinutes) : "")
               }
             }}
             placeholder="30m, 2h"
@@ -195,7 +186,10 @@ function TimeTracker({
           <button
             type="button"
             className="text-sm text-muted-foreground hover:text-foreground"
-            onClick={() => setEstimateEditing(true)}
+            onClick={() => {
+              setEstimateDraft(task.estimateMinutes ? formatDurationMinutes(task.estimateMinutes) : "")
+              setEstimateEditing(true)
+            }}
           >
             {task.estimateMinutes ? formatDurationMinutes(task.estimateMinutes) : "Add estimate"}
           </button>

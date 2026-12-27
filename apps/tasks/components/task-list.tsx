@@ -115,7 +115,6 @@ function TimeMenu({
 
   const spentSeconds = taskTimeSpentSeconds(task, now)
   const estimateSeconds = (task.estimateMinutes ?? 0) * 60
-  const hasTime = (task.estimateMinutes ?? 0) > 0 || spentSeconds > 0 || running
 
   function startTimer() {
     if (isTaskTimerRunning(task)) return
