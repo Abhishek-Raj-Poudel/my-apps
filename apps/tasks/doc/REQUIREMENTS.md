@@ -45,11 +45,12 @@
 ### 4. Task Editing, Subtasks & Actions
 
 - **Implemented:**
-  - **Quick Add** (`AddTaskDialog`): natural-language parsing via `parseQuick` (`chrono-node` + regex) for dates, priorities (`p1`–`p4` / `!1`–`!4`), `#project`, and `@label` ([lib/parse-task-input.ts](../lib/parse-task-input.ts)).
+  - **Quick Add** (`AddTaskDialog`): natural-language parsing via `parseTaskInput` (`chrono-node` + regex) for dates, priorities (`p1`–`p4` / `!1`–`!4`), `#project`, `@label`, and `=estimate` (`=30m`, `=2h`, `=1h30m`) ([lib/parse-task-input.ts](../lib/parse-task-input.ts)); subtask quick-entry uses `parseQuick` with the same estimate token ([lib/tasks/domain.ts](../lib/tasks/domain.ts)).
   - Typing `#` in Quick Add offers matching existing projects and an option to create the typed project; arrows, Enter, Tab, and Escape work from the input.
   - Global task search opens from the authenticated sidebar or `⌘K` / `Ctrl+K`, searches title, project name, and labels across active projects including completed tasks and subtasks, and opens the selected task.
   - Quick Add warns about exact title matches and titles with at least 0.82 Damerau–Levenshtein similarity (normalized title length at least five); users can open a match or choose **Add anyway**. Archived projects are excluded.
   - Task rows show both start and due dates as a date-range label when both exist, including completed tasks.
+  - **Per-task time tracking:** each task can store `estimateMinutes`, `timeSpentSeconds`, and `timerStartedAt` ([lib/tasks/model.ts](../lib/tasks/model.ts)). Task detail shows a Time section with estimate edit, live elapsed timer, Start/Pause, +15m/+30m manual logging, and Reset ([components/task-dialog.tsx](../components/task-dialog.tsx)). Task rows show a clickable time pill with the same quick controls; a global sticky banner in `AppShell` shows the currently running task and Pause ([components/task-list.tsx](../components/task-list.tsx), [components/app/shell.tsx](../components/app/shell.tsx)).
   - **Task Detail Dialog** (`?task=<id>`): inline title, TipTap rich-text/Markdown description, nested subtasks, date range picker, status selector, priority picker, label picker, duplicate, copy link, move to project, and delete.
   - **Row & Context Menu:** Checkbox toggles completion; right-click context menu edits Date, Priority (`1`–`4`), Labels, Move to project, and Delete.
   - **Undo / Redo:** In-memory stack (limit `50` entries), `Cmd/Ctrl + Z` / `Cmd/Ctrl + Shift + Z`, and clickable History list in sidebar ([lib/tasks/store.ts](../lib/tasks/store.ts)).

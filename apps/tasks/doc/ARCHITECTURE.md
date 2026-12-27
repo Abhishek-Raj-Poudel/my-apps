@@ -36,7 +36,7 @@ flowchart LR
 
 | Directory / File                                                                                         | Responsibility                                                                                  |
 | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `app/layout.tsx`, `app/globals.css`                                                                      | Root HTML, fonts/tokens (`@repo/tokens`), `corner-shape: squircle`, `Toaster`, `SwRegister`     |
+| `app/layout.tsx`, `app/globals.css`                                                                      | Root HTML, fonts/tokens (`@repo/tokens`), `Toaster`, `SwRegister` (`.squircle` utility comes from `@repo/tokens`)     |
 | `app/page.tsx`, `app/auth/callback/route.ts`                                                             | Sign-in entry point and Supabase OTP code exchange                                              |
 | `app/(app)/layout.tsx`                                                                                   | Server auth gate (`getViewer()`), redirects unauthenticated users to `/`, mounts `AppShell`     |
 | `app/(app)/today`, `inbox`, `archive`, `projects/[projectId]`                                            | Route pages rendering client views (`TodayView`, `InboxView`, `ArchiveView`, `ProjectView`)     |
@@ -46,12 +46,12 @@ flowchart LR
 | `components/views/`                                                                                      | Route-level client views (`TodayView`, `InboxView`, `ProjectView`, `ArchiveView`)               |
 | `components/task-list.tsx`, `task-board.tsx`, `task-gantt.tsx`, `task-dialog.tsx`, `add-task-dialog.tsx` | 2×2 matrix and project board, Gantt chart, task detail modal, and Quick Add project suggestions |
 | `components/ui/`, `components/reui/`                                                                     | shadcn/ui and ReUI primitives (`Kanban`, `Gantt`, `Sidebar`, `Dialog`, etc.)                    |
-| `lib/tasks/`                                                                                             | Core client architecture: `model.ts`, `domain.ts`, `store.ts`, `mutations.ts`, `index.ts`       |
+| `lib/tasks/`                                                                                             | Core client architecture: `model.ts`, `domain.ts`, `store.ts`, `mutations.ts`, `index.ts` (includes per-task time tracking fields/helpers)       |
 | `lib/issue-reports.ts`, `components/issue-reports/`                                                      | Shared bug/feature reports: browser-client queries and the single dialog + provider             |
 | `scripts/list-issue-reports.mjs`                                                                         | Admin CLI to fetch all reports using a server-only service role key                             |
 | `lib/supabase/`                                                                                          | Browser (`client.ts`), Server (`server.ts`), and Proxy (`proxy.ts`) Supabase clients            |
 | `public/sw.js`                                                                                           | Service Worker for offline static assets and stale-while-revalidate page shell                  |
-| `supabase/migrations/`                                                                                   | Incremental SQL migrations (`20261109`–`20261213`)                                              |
+| `supabase/migrations/`                                                                                   | Incremental SQL migrations (`20261109`–`20261227`)                                              |
 
 ---
 
@@ -84,7 +84,7 @@ flowchart LR
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | `public.projects`        | `id`, `owner_id`, `name`, `is_default`, `archived`, `sort_order`, `revision`                                                                   | `replica identity default`; `owner_id` ties project to `auth.uid()` |
 | `public.project_columns` | `project_id`, `key`, `label`, `position`                                                                                                       | Ordered board columns per project                                   |
-| `public.tasks`           | `id`, `project_id`, `parent_id`, `title`, `description`, `status_key`, `priority`, `labels`, `has_dates`, `start_date`, `due_date`, `position` | Recursive subtasks via `parent_id`                                  |
+| `public.tasks`           | `id`, `project_id`, `parent_id`, `title`, `description`, `status_key`, `priority`, `labels`, `has_dates`, `start_date`, `due_date`, `estimate_minutes`, `time_spent_seconds`, `timer_started_at`, `position` | Recursive subtasks via `parent_id`; time fields added by `20261227000000_task_time_tracking.sql`                                  |
 | `public.issue_reports`   | `id`, `user_id`, `type`, `title`, `body`, `page_url`, `created_at`                                                                             | Created by `20261221000000_issue_reports.sql`; shared read access   |
 
 > [!WARNING]

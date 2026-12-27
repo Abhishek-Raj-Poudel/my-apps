@@ -30,6 +30,7 @@
 | Archive & Undo/Redo History                 | Implemented             | Archive/unarchive projects; 50-step in-memory undo/redo                                                   |
 | Quick Add Project Suggestions               | Implemented             | `#` opens matching projects and a create-project option                                                   |
 | Global Task Search & Duplicate Warnings     | Implemented             | Search active-project tasks from any authenticated page; Quick Add warns about exact or typo-close titles |
+| Per-Task Time Tracking                      | Implemented             | Estimate (`=30m`), manual log, start/pause/reset timer, row pill + global running banner; persisted in task snapshot |
 | CSV / Markdown Import & Export              | Implemented             | Export CSV/Markdown; import CSV (subtasks flatten on import)                                              |
 | AI Brain Dump                               | Implemented             | Natural-language extraction via OpenAI-compatible API or dev mock                                         |
 | Issue Reports / Feature Requests            | Implemented             | Signed-in users submit bugs or ideas and read all reports in one shared dialog (`public.issue_reports`)   |
@@ -44,9 +45,9 @@
 | ----------------- | ------------------------------------------------------------------------------------------------------- |
 | Framework         | Next.js `16.4.6` (App Router, Turbopack, `cacheComponents: true`)                                       |
 | UI & Language     | React `19.3.0`, TypeScript `5`, Tailwind CSS `4`, ReUI + shadcn/ui + `@base-ui/react`                   |
-| Shared Packages   | `@repo/ui` (`Button`, `Calendar`), `@repo/tokens` (`tokens.css` with `corner-shape: squircle`)          |
+| Shared Packages   | `@repo/ui` (`Button`, `Calendar`), `@repo/tokens` (`tokens.css` tokens + `.squircle` utility)          |
 | Database & Auth   | Supabase (`@supabase/supabase-js` `2.119.0`, `@supabase/ssr` `0.12.7`) — Postgres + Realtime + OTP Auth |
-| Rich Text & Dates | TipTap `3.34.0` (task descriptions), `date-fns` `4.4.0`, `chrono-node` `2.10.3`                         |
+| Dates & Parsing   | `date-fns` `4.4.0`, `chrono-node` `2.10.3`, `@date-fns/tz` `1.5.0`                                        |
 | Drag & Drop       | `@dnd-kit/core`, `@dnd-kit/sortable`, `@dnd-kit/utilities`                                              |
 | Testing & Tooling | Vitest `5.1.0`, ESLint `9`, Prettier `3.10.1`, Turborepo, `pnpm@11.25.0`                                |
 

@@ -9,6 +9,7 @@
    - **Local calendar dates (`YYYY-MM-DD`)** avoid timezone day-shifts across devices.
    - **Custom external store + `localStorage` cache** avoids heavy client state libraries while enabling instant PWA startup.
    - **Shared `@repo/tokens` & `@repo/ui`** tie `apps/tasks` and `apps/habits` to one visual system.
+   - **Task time tracking** is stored on each task (`estimateMinutes`, `timeSpentSeconds`, `timerStartedAt`) and synced via the existing project snapshot.
 
 ---
 
@@ -63,9 +64,10 @@
 
 ### 6. Shared Monorepo Design System (`@repo/tokens` + `@repo/ui`)
 
-- **Decision:** Share CSS design tokens (`packages/tokens/tokens.css`, `--radius: 0.875rem`, `corner-shape: squircle`) and UI primitives (`Button`, `Calendar`) with `apps/habits`.
-- **Why:** Keep both personal productivity apps visually consistent (`packages/tokens/tokens.css`, git commit `748ad25`).
-- **Consequences:** Changing `packages/tokens/tokens.css` or `packages/ui` affects both `apps/tasks` and `apps/habits`.
+- **Decision:** Share CSS design tokens and UI primitives (`Button`, `Calendar`) with `apps/habits` via `packages/tokens/tokens.css` and `packages/ui`.
+- **Why:** Keep both personal productivity apps visually consistent (`748ad25`).
+- **Update (`b626a76`):** Replaced global `* { corner-shape: squircle }` with a reusable `.squircle` utility (progressive `superellipse` + radius compensation) and explicit `--r` on selected surfaces (buttons/cards/dialogs/task surfaces). Base `--radius` changed from `0.875rem` to `0.7rem`.
+- **Consequences:** Changing `packages/tokens/tokens.css` or `packages/ui` affects both `apps/tasks` and `apps/habits`; squircle is opt-in per component, not global.
 - **Status:** Active.
 
 ### 7. OpenAI-Compatible Server Endpoint for AI Brain Dump
@@ -87,4 +89,15 @@
 - **Decision:** Bug/feature reports live in `public.issue_reports`. Reads and writes use the browser Supabase client; RLS grants all signed-in users read access and lets a user insert only their own row. A separate admin script uses a service role key for offline triage.
 - **Why:** Reports are small, independent of the project snapshot, and meant to be collected for one person (plus a few testers) to review. A dedicated route handler would duplicate auth checks RLS already performs.
 - **Consequences:** Reports are visible to every signed-in user; there is no status/workflow field yet. The migration must be applied manually to the hosted Supabase project, and the service role key must stay server-side.
+- **Status:** Active.
+
+### 10. Per-Task Time Tracking in the Project Snapshot
+
+- **Decision:** Store time tracking on each `Task` as `estimateMinutes` (nullable), `timeSpentSeconds` (accumulated, default 0), and `timerStartedAt` (nullable ISO timestamp while running). Quick-add uses `=` for estimate (`=30m`, `=2h`, `=1h30m`) because `~` is already start-date syntax.
+- **Why:** Supports the core workflow (estimate, manual log, start/pause timer) without adding a separate timer table or background worker. `timerStartedAt` makes a running timer survive reload/sync; elapsed time is derived in UI.
+- **Alternatives:** Separate `time_entries` table, server-side timer, or local-only timer state.
+- **Consequences:**
+  - New fields must stay mapped in `Task`, normalization, Supabase select/load, and `save_project_snapshot` (`20261227000000_task_time_tracking.sql`).
+  - Cross-device simultaneous timer starts follow last-write-wins snapshot semantics.
+  - `Stop` is modeled as pause/accumulate; reset clears accumulated time.
 - **Status:** Active.
